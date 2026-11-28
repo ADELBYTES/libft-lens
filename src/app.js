@@ -851,12 +851,18 @@ function trackArrows(ms, from) {
   step(t0);
 }
 if (window.ResizeObserver) new ResizeObserver(() => { if (!S.tracking) updateArrows(); }).observe($("mem"));
+// the flow is drawn at its real size, so it is redrawn when its panel changes width
+let flowW = 0;
+if (window.ResizeObserver) new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== flowW) { flowW = w; renderFlow(); } }).observe($("flowView"));
 
 /* ---------------- flow ---------------- */
 
 const flowCache = new WeakMap();
 const flowOf = (f) => { if (!flowCache.has(f)) flowCache.set(f, buildFlow(f)); return flowCache.get(f); };
 
+// The flow as a calm outline of the function: one text row per statement,
+// indented like the code, with guides for what an if or a loop contains.
+// Only the move just made is drawn, so nothing ever crosses anything.
 function renderFlow(anim = false) {
   const el = $("flowView");
   if (S.tab !== "flow") return;
@@ -872,60 +878,70 @@ function renderFlow(anim = false) {
   const { nodes, edges } = flowOf(fnItem);
   const counts = {};
   if (!live) for (let k = 0; k <= S.pos; k++) { const n = S.trace.result.steps[k].node; if (n != null) counts[n] = (counts[n] || 0) + 1; }
-  const W = 380, RH = 30, NH = 22, top = 8;
+  const W = Math.max(300, Math.floor(el.clientWidth || 380));
+  const PITCH = 30, RH = 24, TOP = 6, GUT = 26, IND = 16, CNT = 34, BADGE = 40;
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const X = (n) => 18 + n.depth * 14;
-  const NW = (n) => W - X(n) - 52;
-  const Y = (n) => top + n.row * RH;
-  const H = top + nodes.length * RH + 4;
+  const X = (n) => GUT + n.depth * IND;
+  const Y = (n) => TOP + n.row * PITCH;
+  const mid = (n) => Y(n) + RH / 2;
+  const H = TOP + nodes.length * PITCH;
+  // loops are the conditions something jumps back to
+  const loops = new Set(edges.filter((e) => byId.has(e.from) && byId.has(e.to) && byId.get(e.from).row > byId.get(e.to).row).map((e) => e.to));
   const taken = !live ? edges.find((e) => e.from === s.prevNode && e.to === s.node) : null;
-  let svg = `<p class="msg" style="margin-bottom:6px">${esc(fnItem.name)}()${live ? " · follows your cursor" : " · ×n = times this line ran"}</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Control flow of ${esc(fnItem.name)}"><defs>
-    <marker id="fa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="ah" d="M0 0L10 5L0 10z"/></marker>
-    <marker id="fb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="ah-on" d="M0 0L10 5L0 10z"/></marker></defs>`;
-  let tokenPath = null;
-  const seen = new Set();
-  for (const e of edges) {
-    const a = byId.get(e.from), b = byId.get(e.to);
-    if (!a || !b || seen.has(e.from + ">" + e.to)) continue;
-    seen.add(e.from + ">" + e.to);
-    let d, lx, ly;
-    if (b.row === a.row + 1) {
-      const x1 = X(a) + 10, x2 = X(b) + 10;
-      d = x1 === x2 ? `M ${x1} ${Y(a) + NH} V ${Y(b) - 2}` : `M ${x1} ${Y(a) + NH} V ${Y(a) + NH + 4} H ${x2} V ${Y(b) - 2}`;
-      lx = x1 + 5; ly = Y(a) + NH + 7;
-    } else if (b.row > a.row) {
-      const lane = Math.max(3, Math.min(X(a), X(b)) - 8 - (a.depth % 3) * 3);
-      d = `M ${X(a)} ${Y(a) + NH / 2} H ${lane} V ${Y(b) + NH / 2} H ${X(b) - 2}`;
-      lx = Math.max(1, lane - 1); ly = Y(a) + NH / 2 - 3;
-    } else {
-      const lane = W - 14 + b.depth * 2 - (a.depth - b.depth) * 3;
-      d = `M ${X(a) + NW(a)} ${Y(a) + NH / 2} H ${Math.min(W - 2, lane)} V ${Y(b) + NH / 2} H ${X(b) + NW(b) + 2}`;
-    }
-    const on = taken && taken.from === e.from && taken.to === e.to;
-    if (on) tokenPath = d;
-    svg += `<path class="edge${on ? " taken" : ""}" d="${d}" marker-end="url(#${on ? "fb" : "fa"})"/>`;
-    if (e.label === "false" && b.row > a.row + 1) svg += `<text class="elabel" x="${lx}" y="${ly}">no</text>`;
-    else if (e.label === "true") svg += `<text class="elabel" x="${lx}" y="${ly + 2}">yes</text>`;
-  }
-  for (const n of nodes) {
-    let cls = "node " + n.kind;
-    if (!live && s.node === n.id) cls += s.kind === "error" ? " alarm" : " active";
-    else if (!live && !counts[n.id] && n.kind !== "end") cls += " unrun";
-    const w = NW(n);
-    const max = Math.max(6, Math.floor((w - 14) / 6.9));
-    const text = n.label.length > max ? n.label.slice(0, max - 1) + "…" : n.label;
-    svg += `<g class="${cls}"><title>${esc(n.label)} (line ${n.line})</title><rect x="${X(n)}" y="${Y(n)}" width="${w}" height="${NH}" rx="${n.kind === "cond" ? NH / 2 : 4}"/><text x="${X(n) + 8}" y="${Y(n) + NH / 2 + 4}">${esc(text)}</text>${counts[n.id] ? `<text class="cnt" x="${X(n) + w + 4}" y="${Y(n) + 10}">×${counts[n.id]}</text>` : ""}</g>`;
-  }
-  // a focus ring sweeps from the previous line's node to this one
+  const textEnd = W - CNT - BADGE - 6;
+  let svg = `<p class="msg flow-h">${esc(plainName(fnItem.name))}()<span>${live ? "follows your cursor" : "×n = times a line ran"}</span></p><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Control flow of ${esc(plainName(fnItem.name))}">
+    <defs><marker id="fb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="ah-on" d="M0 0L10 5L0 10z"/></marker></defs>`;
+  // indentation guides: from an if or a loop down to the last row it contains
+  nodes.forEach((n, i) => {
+    if (n.kind !== "cond") return;
+    let j = i;
+    while (j + 1 < nodes.length && nodes[j + 1].depth > n.depth) j++;
+    if (j > i) svg += `<line class="guide" x1="${X(n)}" y1="${mid(n) + 7}" x2="${X(n)}" y2="${mid(nodes[j])}"/>`;
+  });
+  // the row the run is on, with a ring that slides from the previous one
   const act = !live && nodes.find((n) => n.id === s.node);
   if (act) {
-    const f = { fn: fnItem.name, x: X(act) - 3, y: Y(act) - 3, w: NW(act) + 6 };
+    const f = { fn: fnItem.name, x: X(act) - 12, y: Y(act), w: W - CNT - (X(act) - 12) - 2 };
     const p = anim && S.flowFocus && S.flowFocus.fn === f.fn ? S.flowFocus : null;
-    const a = (attr, from, to) => `<animate attributeName="${attr}" from="${from}" to="${to}" dur="${dur()}ms" begin="indefinite" fill="freeze" calcMode="spline" keySplines=".2 .7 .2 1" keyTimes="0;1"/>`;
-    svg += `<rect class="focus" x="${f.x}" y="${f.y}" width="${f.w}" height="${NH + 6}" rx="7">${p ? a("x", p.x, f.x) + a("y", p.y, f.y) + a("width", p.w, f.w) : ""}</rect>`;
+    const am = (attr, from, to) => `<animate attributeName="${attr}" from="${from}" to="${to}" dur="${dur()}ms" begin="indefinite" fill="freeze" calcMode="spline" keySplines=".2 .7 .2 1" keyTimes="0;1"/>`;
+    svg += `<rect class="focus${s.kind === "error" ? " alarm" : ""}" x="${f.x}" y="${f.y}" width="${f.w}" height="${RH}" rx="6">${p ? am("x", p.x, f.x) + am("y", p.y, f.y) + am("width", p.w, f.w) : ""}</rect>`;
     S.flowFocus = f;
   }
-  if (tokenPath && anim) svg += `<circle class="token" r="4.5"><animateMotion dur="${dur()}ms" begin="indefinite" fill="freeze" path="${tokenPath}"/></circle>`;
+  // the move just made, when it is more than going down one row: a single curve in the left gutter
+  let tokenPath = null;
+  if (taken) {
+    const a = byId.get(taken.from), b = byId.get(taken.to);
+    if (a && b && b.row !== a.row + 1) {
+      const lane = Math.max(5, Math.min(X(a), X(b)) - 14), r = 6;
+      const y1 = mid(a), y2 = mid(b), dir = y2 > y1 ? 1 : -1;
+      tokenPath = `M ${X(a) - 6} ${y1} H ${lane + r} Q ${lane} ${y1} ${lane} ${y1 + r * dir} V ${y2 - r * dir} Q ${lane} ${y2} ${lane + r} ${y2} H ${X(b) - 8}`;
+      svg += `<path class="edge taken" d="${tokenPath}" marker-end="url(#fb)"/>`;
+    }
+  }
+  for (const n of nodes) {
+    const isLoop = loops.has(n.id);
+    let cls = "row " + n.kind + (isLoop ? " loop" : "");
+    if (!live && s.node === n.id) cls += s.kind === "error" ? " alarm" : " active";
+    else if (!live && !counts[n.id] && n.kind !== "end") cls += " unrun";
+    const x = X(n), y = mid(n);
+    let mark;
+    if (n.kind === "start" || n.kind === "end") mark = `<circle class="mk" cx="${x}" cy="${y}" r="4.5"/>`;
+    else if (n.kind === "cond") mark = isLoop ? `<text class="mk-glyph" x="${x}" y="${y + 4.5}" text-anchor="middle">↻</text>` : `<rect class="mk" x="${x - 4}" y="${y - 4}" width="8" height="8" transform="rotate(45 ${x} ${y})"/>`;
+    else if (n.kind === "ret") mark = `<circle class="mk ret" cx="${x}" cy="${y}" r="4"/>`;
+    else if (n.kind === "jump") mark = `<text class="mk-glyph" x="${x}" y="${y + 4}" text-anchor="middle">↪</text>`;
+    else mark = `<circle class="mk" cx="${x}" cy="${y}" r="2.6"/>`;
+    const room = Math.max(4, Math.floor((textEnd - x - 12) / 7.2));
+    const text = n.label.length > room ? n.label.slice(0, room - 1) + "…" : n.label;
+    svg += `<g class="${cls}"><title>${esc(n.label)} (line ${n.line})</title>${mark}<text class="lbl" x="${x + 12}" y="${y + 4}">${esc(text)}</text>`;
+    if (counts[n.id]) svg += `<text class="cnt" x="${W - 6}" y="${y + 4}" text-anchor="end">×${counts[n.id]}</text>`;
+    svg += "</g>";
+  }
+  // what the condition just decided, written next to it
+  if (taken && (taken.label === "true" || taken.label === "false")) {
+    const a = byId.get(taken.from);
+    if (a) svg += `<text class="badge ${taken.label}" x="${W - CNT - 4}" y="${mid(a) + 4}" text-anchor="end">${taken.label === "true" ? "yes" : "no"}</text>`;
+  }
+  if (tokenPath && anim) svg += `<circle class="token" r="4"><animateMotion dur="${dur()}ms" begin="indefinite" fill="freeze" path="${tokenPath}"/></circle>`;
   el.innerHTML = svg + "</svg>";
   for (const am of el.querySelectorAll("animate, animateMotion")) if (am.beginElement) try { am.beginElement(); } catch { /* SMIL unsupported */ }
 }
