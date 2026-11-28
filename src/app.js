@@ -11,6 +11,7 @@ import { typeName } from "./types.js";
 import { createExam } from "./exam.js";
 import { createCoach } from "./coach.js";
 import { createPushSwap } from "./pushswap.js";
+import { planImport, wanted, MAX_FILE } from "./importer.js";
 import { shellWords } from "./exam02.js";
 import { assemble, compile, labelsOf, testLine } from "./program.js";
 import { summarize } from "./worker.js";
@@ -21,6 +22,7 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const store = {
   get(k, d) { try { const v = localStorage.getItem("lens:" + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem("lens:" + k, JSON.stringify(v)); } catch { /* storage blocked */ } },
+  del(k) { try { localStorage.removeItem("lens:" + k); } catch { /* storage blocked */ } },
 };
 const PTR = ["var(--accent)", "var(--ptr2)", "var(--ptr3)", "var(--ptr4)"];
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1463,6 +1465,110 @@ $("restore").onclick = () => {
   S.restoreCode = null;
   renderAll();
 };
+
+/* ---------------- loading a whole project folder ---------------- */
+
+// Each file is tested on its own, like the exercises: with the built-in
+// versions of the functions it calls, and your header once it passes.
+function projectJobs(plan) {
+  const byId = new Map(plan.matches.map((m) => [m.id, m]));
+  const stat = {};
+  for (const m of plan.matches) if (kindOf(m.id) !== "c") stat[m.id] = testsOf(m.id).map((t) => t.run(m.code));
+  const header = (h) => (byId.has(h) && mandatoryOk(h, stat[h]) ? byId.get(h).code : refOf(h).full);
+  const builtin = (owner) => (fn) => { const ex = exOfFn(fn); return !ex || ex === owner || !linkable(fn, packOf(owner)) ? null : { code: refOf(ex).full, from: "built-in", unit: ex }; };
+  const jobs = [];
+  for (const m of plan.matches) {
+    if (kindOf(m.id) !== "c" || m.code.length > MAX_CODE) continue;
+    const files = filesFor(m.id, header);
+    testsOf(m.id).forEach((t, k) => jobs.push({ id: m.id, k, files, a: assemble({ code: m.code, harness: t, library: builtin(m.id), files }) }));
+  }
+  return { stat, jobs };
+}
+
+function runJobsInWorker(assembled, ms) {
+  return new Promise((resolve) => {
+    let w;
+    try { w = new Worker(new URL("./worker.js", import.meta.url), { type: "module" }); } catch { resolve(null); return; }
+    const timer = setTimeout(() => { w.terminate(); resolve(null); }, ms);
+    w.onmessage = (ev) => { clearTimeout(timer); w.terminate(); resolve(ev.data.tests); };
+    w.onerror = () => { clearTimeout(timer); w.terminate(); resolve(null); };
+    w.postMessage({ id: "project", tests: assembled });
+  });
+}
+
+const dlg = () => $("importDlg");
+$("importIn").addEventListener("change", async (e) => {
+  const list = [...e.target.files].filter((f) => wanted(f.name) && f.size <= MAX_FILE);
+  e.target.value = "";
+  const files = await Promise.all(list.map(async (f) => ({ path: f.webkitRelativePath || f.name, name: f.name, text: await f.text() })));
+  showImportPlan(planImport(files));
+});
+
+function showImportPlan(plan) {
+  const d = dlg();
+  S.importPlan = plan;
+  if (plan.error) {
+    d.innerHTML = `<h2>Load a project folder</h2><p class="bad">${esc(plan.error)}</p><div class="dlg-acts"><button class="btn" data-dlg="close">Close</button></div>`;
+    d.showModal();
+    return;
+  }
+  const mine = (m) => { const c = store.get("code:" + m.id, null); return c != null && c !== refOf(m.id).starter && c !== m.code; };
+  const replaced = plan.matches.filter(mine);
+  d.innerHTML = `<h2>Load your ${esc(PACKS[plan.pack].title)} project</h2>
+    <p>${plan.matches.length} file${plan.matches.length === 1 ? "" : "s"} match exercises here.${replaced.length ? ` <b>${replaced.length}</b> will replace code you saved in this browser; you can undo the import.` : ""} Everything stays in your browser.</p>
+    <details><summary>Files to import</summary><ul class="dlg-list">${plan.matches.map((m) => `<li><code>${esc(m.path)}</code>${mine(m) ? ' <span class="warn">replaces your saved code</span>' : ""}</li>`).join("")}</ul></details>
+    ${plan.missing.length ? `<p class="muted small">Not in the folder: ${plan.missing.map(esc).join(", ")}.</p>` : ""}
+    ${plan.ignored.length ? `<details><summary>${plan.ignored.length} file${plan.ignored.length === 1 ? "" : "s"} left out</summary><ul class="dlg-list">${plan.ignored.map((x) => `<li><code>${esc(x.path)}</code> <span class="muted">${esc(x.why)}</span></li>`).join("")}</ul></details>` : ""}
+    <div class="dlg-acts"><button class="btn" data-dlg="import">Import and run every test</button><button class="btn ghost" data-dlg="close">Cancel</button></div>`;
+  d.showModal();
+}
+
+async function doImport() {
+  const plan = S.importPlan, d = dlg();
+  const backup = {};
+  for (const m of plan.matches) { backup[m.id] = store.get("code:" + m.id, null); store.set("code:" + m.id, m.code); }
+  store.set("import:backup", backup);
+  d.innerHTML = `<h2>Running every test…</h2><p class="muted">Your ${plan.matches.length} files run here, in your browser.</p>`;
+  const { stat, jobs } = projectJobs(plan);
+  const results = jobs.length ? await runJobsInWorker(jobs.map((j) => j.a), 90000) : [];
+  const res = {};
+  for (const [id, r] of Object.entries(stat)) res[id] = r;
+  if (results) jobs.forEach((j, k) => { (res[j.id] = res[j.id] || [])[j.k] = results[k]; });
+  const rows = plan.matches.map((m) => {
+    const tests = testsOf(m.id), r = res[m.id] || [];
+    const mand = tests.map((t, k) => [t, r[k]]).filter(([t]) => !t.bonus);
+    const pass = mand.filter(([, x]) => x && x.ok).length;
+    const blockers = kindOf(m.id) === "c" && results ? blockersFor(m.id, m.code, r, jobs.find((j) => j.id === m.id)?.files) : [];
+    return { m, tests, r, pass, total: mand.length, done: pass === mand.length && !blockers.length, blockers };
+  });
+  const complete = rows.filter((x) => x.done).length;
+  d.innerHTML = `<h2>${esc(PACKS[plan.pack].title)}: ${complete} of ${rows.length} files complete</h2>
+    ${results ? "" : `<p class="bad">The tests stopped before the end (a file may loop forever). The files are imported; open them to run their tests one by one.</p>`}
+    <p class="muted small">Each file is tested on its own, with the built-in versions of the functions it calls. Tests tagged tester check what community testers check, such as exact malloc sizes.</p>
+    <div class="report">${rows.map((x) => {
+      const failing = x.tests.map((t, k) => [t, x.r[k], k]).filter(([t, rr]) => !t.bonus && !(rr && rr.ok));
+      return `<div class="rep-row${x.done ? " ok" : ""}"><button class="link" data-repopen="${esc(x.m.id)}" data-reptest="${failing.length ? failing[0][2] : 0}">${esc(x.m.file)}</button><span class="rep-n">${x.pass}/${x.total}</span><span class="rep-why">${x.done ? "✓ complete" : [...failing.slice(0, 3).map(([t]) => `<span class="chip bad">${esc(t.name)}</span>`), ...(failing.length > 3 ? [`<span class="muted">+${failing.length - 3} more</span>`] : []), ...x.blockers.slice(0, 2).map((b) => `<span class="chip warn">${esc(b)}</span>`)].join(" ")}</span></div>`;
+    }).join("")}</div>
+    <div class="dlg-acts"><button class="btn" data-dlg="close">Close</button><button class="btn ghost" data-dlg="undo">Undo the import</button></div>`;
+  verifyProgress();
+  if (S.mode === "ex" && backup[S.exId] !== undefined) openExercise(S.exId);
+}
+
+function undoImport() {
+  const backup = store.get("import:backup", null);
+  if (backup) for (const [id, code] of Object.entries(backup)) { if (code == null) store.del("code:" + id); else store.set("code:" + id, code); }
+  store.del("import:backup");
+  dlg().close();
+  verifyProgress();
+  if (S.mode === "ex") openExercise(S.exId);
+}
+
+$("importDlg").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-dlg]");
+  if (b) { if (b.dataset.dlg === "close") dlg().close(); else if (b.dataset.dlg === "import") doImport(); else if (b.dataset.dlg === "undo") undoImport(); return; }
+  const o = e.target.closest("[data-repopen]");
+  if (o) { dlg().close(); S.selTest[o.dataset.repopen] = +o.dataset.reptest; openExercise(o.dataset.repopen); }
+});
 
 /* ---------------- progress you cannot fake ---------------- */
 

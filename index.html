@@ -35,6 +35,7 @@
 <nav class="rail" id="railNav" aria-label="Exercises, easy to hard">
   <div class="packs" id="packs" role="tablist" aria-label="Project"></div>
   <input type="search" id="exSearch" class="rail-search" placeholder="Find a function" aria-label="Find an exercise" autocomplete="off">
+  <label class="btn ghost import-btn" title="Pick your libft, ft_printf or get_next_line folder: every file is tested here, in your browser">Load a project folder<input type="file" id="importIn" webkitdirectory multiple hidden></label>
   <div class="rail-track" id="railTrack">
     <button class="rail-arrow" id="railLeft" aria-label="Scroll the exercises left">‹</button>
     <div class="rail-scroll" id="rail"></div>
@@ -147,6 +148,8 @@
   No floats, unions, enums or switch yet. Always confirm with <code>cc -Wall -Wextra -Werror</code> and norminette.
   <a href="https://github.com/ADELBYTES/libft-lens" rel="noopener">Source on GitHub</a>.
 </footer>
+
+<dialog class="import-dlg" id="importDlg" aria-label="Load a project folder"></dialog>
 
 <script type="module" src="src/app.js"></script>
 </body>
