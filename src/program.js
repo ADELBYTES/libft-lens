@@ -46,7 +46,8 @@ export function assemble({ code, harness = null, library = null, files = undefin
   const libCode = parts.join("\n\n");
   const libLines = libCode.split("\n").length;
   const src = code + "\n" + libCode + "\n" + (harness ? harness.code : "");
-  const withHeader = /#\s*include\s*"libft\.h"/.test(src) && files && "libft.h" in files;
+  // an included project header that defines s_list makes the built-in t_list unnecessary
+  const withHeader = !!files && [...src.matchAll(/#\s*include\s*"([^"]+)"/g)].some((m) => /typedef\s+struct\s+s_list\b/.test(files[m[1]] || ""));
   const needsList = /\bt_list\b/.test(src) && !/typedef\s+struct\s+s_list/.test(code) && !withHeader;
   return {
     src, prelude: needsList ? LIST_PRELUDE : "", defines: (harness && harness.defines) || {}, files,

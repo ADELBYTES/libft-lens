@@ -58,7 +58,8 @@ export function checkFunction(program, fnItem, { pack: packOpt } = {}) {
   return res;
 }
 
-function isLocalFnPtr(fnItem, name) {
+// a call through a parameter or local variable (a function pointer), not a call to a function by name
+export function isLocalFnPtr(fnItem, name) {
   if (fnItem.params.some((p) => p.name === name)) return true;
   let found = false;
   walk(fnItem.body, (n) => { if (n.k === "decl" && n.decls.some((d) => d.name === name)) found = true; });

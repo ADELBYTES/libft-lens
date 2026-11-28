@@ -1,5 +1,5 @@
 // Runs programs off the main thread so a runaway loop never freezes typing.
-// Message in:  { id, assembled, traceIndex, tests: [assembled...] }
+// Message in:  { id, trace, tests: [assembled...] }; an assembled program may carry argv for main
 // Message out: { id, trace, tests: [{ ok, msgs }] } or { id, crash }
 
 import { compile } from "./program.js";
@@ -22,12 +22,14 @@ export function summarize(r) {
     error: r.error ? r.error.msg : null,
     failed: r.expects.filter((x) => !x.ok).map((x) => x.msg),
     warns: [...new Set(r.warnings.filter((x) => !x.cc).map((x) => x.msg))],
+    // what the program printed, for graders that compare output (Exam 02)
+    out: r.stdout.length > 8192 ? r.stdout.slice(0, 8192) : r.stdout,
   };
 }
 
 function runOne(a, trace) {
   try {
-    return { result: run(compile(a), { trace, quietFiles: ["lib"], maxSteps: trace ? 300000 : 150000 }) };
+    return { result: run(compile(a), { trace, quietFiles: ["lib"], maxSteps: trace ? 300000 : 150000, argv: a.argv }) };
   } catch (e) {
     if (e instanceof CSyntaxError) return { syntax: { msg: e.message, line: e.line } };
     return { crash: e.message };
