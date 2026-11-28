@@ -128,3 +128,50 @@ test("flowchart has a back edge for every loop", () => {
   assert.ok(fl.edges.some((e) => rows.get(e.to) < rows.get(e.from)));
   assert.ok(fl.edges.some((e) => e.label === "false"));
 });
+
+/* ---------------- project headers and whole-file linking ---------------- */
+
+import { assemble, compile } from "../src/program.js";
+
+test("#include \"x.h\" splices a project header", () => {
+  const p = parse('#include "a.h"\nint\tmain(void)\n{\n\treturn (X);\n}\n', { files: { "a.h": "#define X 7\nint\tf(void);\n" } });
+  assert.ok(p.items.some((it) => it.k === "proto" && it.name === "f"));
+  assert.equal(run(p).exitCode, 7);
+});
+
+test("an include guard stops a second copy", () => {
+  const h = "#ifndef A_H\n# define A_H\ntypedef struct s_a\n{\n\tint\tv;\n}\tt_a;\n#endif\n";
+  const p = parse('#include "a.h"\n#include "a.h"\nint\tmain(void)\n{\n\tt_a\ta;\n\n\ta.v = 3;\n\treturn (a.v);\n}\n', { files: { "a.h": h } });
+  assert.equal(run(p).exitCode, 3);
+});
+
+test("a missing project header is a compile error, system headers are ignored", () => {
+  assert.throws(() => parse('#include "nope.h"\n', { files: {} }), /nope\.h: file not found/);
+  assert.doesNotThrow(() => parse('#include <stdlib.h>\n#include "nope.h"\n'));
+});
+
+test("-D BUFFER_SIZE beats the header's default", () => {
+  const h = "# ifndef BUFFER_SIZE\n#  define BUFFER_SIZE 42\n# endif\n";
+  const p = parse('#include "g.h"\nint\tmain(void)\n{\n\treturn (BUFFER_SIZE);\n}\n', { files: { "g.h": h }, defines: { BUFFER_SIZE: "3" } });
+  assert.equal(run(p).exitCode, 3);
+});
+
+test("linked files keep their own static helpers", () => {
+  const unit = "static int\thelper(void)\n{\n\treturn (2);\n}\n\nint\tft_isdigit(int c)\n{\n\treturn (helper() + c * 0);\n}\n";
+  const code = "static int\thelper(void)\n{\n\treturn (1);\n}\n\nint\tmain(void)\n{\n\treturn (helper() + ft_isdigit(0));\n}\n";
+  const a = assemble({ code, library: (n) => (n === "ft_isdigit" ? { code: unit, from: "reference", unit: "ft_isdigit" } : null) });
+  assert.equal(run(compile(a)).exitCode, 3);
+});
+
+test("a file that defines several functions is linked once", () => {
+  const unit = "int\tft_isalpha(int c)\n{\n\treturn (c > 0);\n}\n\nint\tft_isdigit(int c)\n{\n\treturn (c > 1);\n}\n";
+  const code = "int\tmain(void)\n{\n\treturn (ft_isalpha(5) + ft_isdigit(5));\n}\n";
+  const a = assemble({ code, library: (n) => ({ code: unit, from: "reference", unit: "both" }) });
+  assert.equal(a.src.split("int\tft_isalpha").length, 2);
+  assert.equal(run(compile(a)).exitCode, 2);
+});
+
+test("assemble passes project files to the parser", () => {
+  const a = assemble({ code: '#include "libft.h"\nint\tmain(void)\n{\n\treturn (LIMIT);\n}\n', files: { "libft.h": "#define LIMIT 9\n" } });
+  assert.equal(run(compile(a)).exitCode, 9);
+});

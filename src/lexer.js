@@ -1,5 +1,6 @@
 // Tokenizer for the C subset libft needs. Handles comments, simple #define
-// macros (object-like only) and skips every other preprocessor line.
+// macros (object-like only), #if branches and #include "x.h" of project
+// headers given in `files`; every other preprocessor line is skipped.
 
 export class CSyntaxError extends Error {
   constructor(msg, line, col) {
@@ -65,7 +66,9 @@ function readEscape(src, i, line, col) {
   throw new CSyntaxError(`unknown escape \\${c}`, line, col);
 }
 
-function rawTokens(src, macros) {
+// `files` maps project header names to their text. Included tokens take the
+// line of the #include, so the student's line numbers never move.
+function rawTokens(src, macros, files, depth = 0) {
   const toks = [];
   let i = 0, line = 1, lineStart = 0;
   let atLineStart = true;
@@ -95,7 +98,10 @@ function rawTokens(src, macros) {
         if (src[j] === "\\" && src[j + 1] === "\n") { text += " "; j += 2; line++; lineStart = j; continue; }
         text += src[j++];
       }
-      directive(text.replace(/\/\*.*?\*\/|\/\/.*$/g, "").trim(), conds, live, macros, line);
+      const clean = text.replace(/\/\*.*?\*\/|\/\/.*$/g, "").trim();
+      const inc = /^#\s*include\s*"([^"]+)"/.exec(clean);
+      if (inc && live() && files) toks.push(...include(inc[1], files, macros, depth, line, i, j));
+      else directive(clean, conds, live, macros, line);
       i = j;
       continue;
     }
@@ -162,6 +168,20 @@ function rawTokens(src, macros) {
   return toks;
 }
 
+function include(name, files, macros, depth, line, pos, end) {
+  if (!(name in files)) throw new CSyntaxError(`${name}: file not found`, line, 1);
+  if (depth >= 8) throw new CSyntaxError(`#include nested too deeply (${name})`, line, 1);
+  let toks;
+  try { toks = rawTokens(files[name], macros, files, depth + 1); }
+  catch (e) {
+    if (!(e instanceof CSyntaxError) || e.inc) throw e;
+    const err = new CSyntaxError(`in ${name}, line ${e.line}: ${e.message}`, line, 1);
+    err.inc = true;
+    throw err;
+  }
+  return toks.map((t) => ({ ...t, line, col: 1, pos, end, inc: name, hline: t.line }));
+}
+
 function directive(text, conds, live, macros, line) {
   const d = /^#\s*(\w*)\s*(.*)$/.exec(text);
   const kind = d ? d[1] : "", arg = d ? d[2].trim() : "";
@@ -195,7 +215,7 @@ function directive(text, conds, live, macros, line) {
     }
     case "undef": if (live()) delete macros[arg.split(/\s/)[0]]; break;
     case "error": if (live()) throw new CSyntaxError(`#error ${arg}`, line, 1); break;
-    default: break; // #include, #pragma: nothing to do here
+    default: break; // #include <...>, #pragma: nothing to do here
   }
 }
 
@@ -229,9 +249,9 @@ function evalIf(expr, macros, line) {
 }
 
 // `defines` plays the role of cc -D NAME=value
-export function tokenize(src, defines = {}) {
+export function tokenize(src, defines = {}, files = undefined) {
   const macros = { ...BUILTIN_MACROS, ...defines };
-  const toks = rawTokens(src, macros);
+  const toks = rawTokens(src, macros, files);
   // expand object-like macros, guarding against self-reference
   const cache = {};
   const expand = (name, seen) => {

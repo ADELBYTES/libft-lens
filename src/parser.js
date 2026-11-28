@@ -18,9 +18,9 @@ const ASSIGN_OPS = new Set(["=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=
 
 // `prelude` is parsed first, on line 0, so it can supply typedefs (t_list)
 // without shifting the student's line numbers.
-export function parse(src, { file = "main", prelude = "", defines = {} } = {}) {
+export function parse(src, { file = "main", prelude = "", defines = {}, files } = {}) {
   const pre = prelude ? tokenize(prelude).slice(0, -1).map((t) => ({ ...t, line: 0, pos: 0, end: 0 })) : [];
-  const toks = [...pre, ...tokenize(src, defines)];
+  const toks = [...pre, ...tokenize(src, defines, files)];
   let i = 0;
   const typedefs = new Map(Object.entries(BUILTIN_TYPEDEFS));
   const structs = new Map();
@@ -30,7 +30,8 @@ export function parse(src, { file = "main", prelude = "", defines = {} } = {}) {
 
   const peek = (o = 0) => toks[Math.min(i + o, toks.length - 1)];
   const at = (v, o = 0) => { const t = peek(o); return (t.t === "op" || t.t === "kw") && t.v === v; };
-  const err = (msg, t = peek()) => { throw new CSyntaxError(msg, t.line, t.col); };
+  // a mistake inside an included header names the header and its own line
+  const err = (msg, t = peek()) => { throw new CSyntaxError(t.inc ? `in ${t.inc}, line ${t.hline}: ${msg}` : msg, t.line, t.col); };
   const next = () => toks[i++];
   const expect = (v, what) => {
     if (!at(v)) {
