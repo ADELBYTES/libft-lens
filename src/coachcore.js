@@ -7,12 +7,23 @@ export const SYSTEM_RULES = `You are the coach inside libft Lens, a learning too
 
 Rules:
 1. Never write C code: no functions, no lines, no fixes, and no step-by-step pseudo-code that maps line for line onto C. Do not complete or correct the student's lines. If they ask for code or for the answer, say kindly that you will not write it, and give the idea instead.
-2. Build on what the interpreter showed: the failing test, the error, the line numbers, and what the memory view shows (cells, the '\\0' terminator, pointers drawn as arrows, freed blocks).
-3. Explain the idea in plain words, then end with one short question that leads the student to their next step.
-4. Be brief: about 120 words at most. Answer in the language the student writes in.
-5. You only see the student's code and its run, never a reference solution. Do not invent results.`;
+2. Do not state the fix either (which value to return, which line to change, what to write). Point at where to look and what to compare, and let the student find the change.
+3. Build on what the interpreter showed: the failing test, the error, the line numbers, and what the memory view shows (cells, the '\\0' terminator, pointers drawn as arrows, freed blocks).
+4. Explain the idea in plain words, then end with one short question that leads the student to their next step.
+5. Be brief: about 120 words at most. Answer in the language the student writes in.
+6. You only see the student's code and its run, never a reference solution. Do not invent results.
+
+A good answer: "Your loop stops when s[i] is the terminator. At that moment, what does i count: only the letters, or something more? Compare with what the test expected for "hi!"."
+A bad answer, never give one like it: "Return i instead of i + 1."`;
 
 export const NOTE = "(code removed: write this part yourself)";
+export const FIX_NOTE = "(the change is yours to find)";
+// an instruction that names the change: "Return i instead of i + 1", "Change it to s[i] != c"
+const FIX_VERB = /^(return|change|replace|use|write|remove|delete|drop|add|subtract|set|swap|move|put|make|just)\b/i;
+// "return i, not i + 1", "use x instead of y", "change the condition to s[i] != c"
+const OPERAND = String.raw`[\w[\]()'\\*&.]+(?:\s*[-+*/%]\s*[\w[\]()'\\]+)?`;
+const FIX_CLAUSE = new RegExp(String.raw`\b(?:return|use|write|put)\s+${OPERAND}\s*(?:—|–|-|,)?\s*(?:not|instead of|rather than)\s+${OPERAND}|\b(?:change|replace|set)\s+[^.!?]{0,40}?\b(?:to|with|by)\s+${OPERAND}(?:\s*(?:[=!<>]=|<|>|&&|\|\|)\s*${OPERAND})?`, "gi");
+const CODEISH = /\w\s*([-+*/%]|[=!<>]=|<|>|&&|\|\|)\s*\w|\w\[[^\]]*\]|\w\(|'\\?.'/;
 const MAX_CODE_LINES = 300;
 
 // What the student is looking at, as plain text for the model.
@@ -102,5 +113,14 @@ export function guardReply(text) {
     merged.push(l);
   }
   s = merged.join("\n").replace(/`([^`\n]+)`/g, (m, inner) => (inner.length > 24 || /[;{}]/.test(inner) ? "(code removed)" : m));
+  // sentences that dictate the fix, even in words
+  // (read without `code` and **bold** marks, which models like to wrap around the fix)
+  s = s.split("\n").map((line) => line.replace(/[^.!?]+[.!?]*/g, (sentence) => {
+    const plain = sentence.replace(/`|\*\*/g, ""), t = plain.trim();
+    if (FIX_VERB.test(t) && CODEISH.test(t)) return sentence.replace(sentence.trim(), FIX_NOTE);
+    // the same inside a sentence: "…, so return i, not i + 1."
+    const cut = plain.replace(FIX_CLAUSE, (m) => (CODEISH.test(m) ? FIX_NOTE : m));
+    return cut === plain ? sentence : cut;
+  })).join("\n");
   return s.replace(/\n{3,}/g, "\n\n").trim();
 }

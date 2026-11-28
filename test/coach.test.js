@@ -61,3 +61,20 @@ test("messages: the rules and the context first, a short history, /no_think for 
   assert.equal(buildMessages({ context: "", history: [], question: "Why?", model: "llama3.2" }).at(-1).content, "Why?");
   assert.match(SYSTEM_RULES, /Never write C code/);
 });
+
+test("a sentence that dictates the fix is taken out, explanations stay", () => {
+  const a = guardReply("The loop stops at the terminator, so i already holds the length. Return i instead of i + 1. Why does adding 1 count the terminator?");
+  assert.ok(!/instead of i \+ 1/.test(a), a);
+  assert.ok(a.includes("(the change is yours to find)"));
+  assert.ok(a.includes("so i already holds the length") && a.includes("Why does adding 1"));
+  const b = guardReply("Change the condition to s[i] != c and it works.");
+  assert.ok(!b.includes("s[i] != c"), b);
+  const c = guardReply("The length is the number of characters before the terminator, so return i—not i + 1.");
+  assert.ok(!/return i—not i \+ 1/.test(c) && c.includes("(the change is yours to find)"), c);
+  assert.ok(c.startsWith("The length is the number of characters before the terminator"));
+  const keep = "Use the memory view to compare the two cells. Look at what i holds when the loop stops.";
+  assert.equal(guardReply(keep), keep);
+  const d = guardReply("The fix is to `return i` instead of `i + 1`. Why? And **return i**, not **i + 1**!");
+  assert.ok(!/instead of|not \*\*i/.test(d) && d.includes("Why?"), d);
+  for (const fine of ["The error is in the return value: the loop ends when s[i] is the terminator.", "What happens if you use the memory view to look at s[3]?"]) assert.equal(guardReply(fine), fine);
+});

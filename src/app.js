@@ -9,6 +9,7 @@ import { kindOf, fileOf, fnsOf, partOf, packOf, exOfFn, refOf, testsOf, filesFor
 import { makeDryRun } from "./projectfiles.js";
 import { typeName } from "./types.js";
 import { createExam } from "./exam.js";
+import { createCoach } from "./coach.js";
 import { shellWords } from "./exam02.js";
 import { assemble, compile, labelsOf, testLine } from "./program.js";
 import { summarize } from "./worker.js";
@@ -1267,6 +1268,7 @@ function setCode(code) {
 function openExercise(id) {
   stop();
   exam.leave();
+  queueMicrotask(() => coach.switched());
   S.mode = "ex"; S.exId = id; S.resetArmed = false;
   store.set("mode", "ex"); store.set("ex", id); store.set("packEx:" + packOf(id), id);
   S.trace = null; S.cursorLine = 1; S.follow = false;
@@ -1330,8 +1332,46 @@ $("argv").addEventListener("input", (e) => {
 });
 $("anim").checked = S.animOn;
 $("anim").onchange = (e) => { S.animOn = e.target.checked; store.set("anim", S.animOn); };
-$("tabMem").onclick = () => { S.tab = "mem"; $("tabMem").setAttribute("aria-selected", true); $("tabFlow").setAttribute("aria-selected", false); $("memView").hidden = false; $("flowView").hidden = true; renderMemory(); };
-$("tabFlow").onclick = () => { S.tab = "flow"; $("tabFlow").setAttribute("aria-selected", true); $("tabMem").setAttribute("aria-selected", false); $("flowView").hidden = false; $("memView").hidden = true; renderFlow(); };
+function setTab(tab) {
+  S.tab = tab;
+  for (const [t, btn, view] of [["mem", "tabMem", "memView"], ["flow", "tabFlow", "flowView"], ["coach", "tabCoach", "coachView"]]) {
+    $(btn).setAttribute("aria-selected", t === tab);
+    $(view).hidden = t !== tab;
+  }
+  if (tab === "mem") renderMemory(); else if (tab === "flow") renderFlow(); else coach.show();
+}
+$("tabMem").onclick = () => setTab("mem");
+$("tabFlow").onclick = () => setTab("flow");
+$("tabCoach").onclick = () => setTab("coach");
+
+/* ---------------- the coach: what it may see ---------------- */
+
+// Only what is on the student's screen and what the run proved: never the
+// reference solution, the hidden steps' code, or hints not opened yet.
+function coachInfo() {
+  const info = { code: S.code };
+  if (S.mode === "ex") {
+    const n = S.exId, pack = packOf(n), fns = fnsOf(n);
+    info.where = `${PACKS[pack].title} exercise ${fileOf(n)} (subject ${PACKS[pack].subject})`;
+    info.goal = EX[n].goal;
+    info.prototypes = fns.map((f) => CATALOG[f].proto);
+    if (kindOf(n) === "c") info.allowed = [...new Set(fns.flatMap((f) => CATALOG[f].allowed))];
+    const present = new Set(S.code.split("\n").map((l) => PLACEHOLDER_RE.exec(l)).filter(Boolean).map((m) => +m[2]));
+    const step = refOf(n).blocks.find((b) => present.has(b.n));
+    if (step) info.step = step.purpose; // the same words the step bar shows
+    const tests = testsOf(n), res = S.testRes[n], k = Math.min(S.selTest[n] || 0, tests.length - 1);
+    if (res && res[k]) info.test = { name: tests[k].name, result: res[k].ok ? "passes" : isStatic() ? res[k].msgs.join(" ") : tidy(headline(n, res[k])) };
+    info.issues = [...compileIssues().map((x) => (x.line ? `Line ${x.line}: ` : "") + x.msg), ...(S.blockers || [])];
+  } else {
+    info.where = "Free code: the student's own program";
+    if (S.freeArgv) info.args = S.freeArgv;
+  }
+  if (S.live && S.live.error) (info.issues = info.issues || []).unshift(`Does not compile, line ${S.live.error.line}: ${S.live.error.msg}`);
+  const s = snap();
+  if (s) { info.narration = $("narr").innerText.trim().slice(0, 900); if (s.stdout) info.output = s.stdout.slice(-400); }
+  return info;
+}
+const coach = createCoach({ store, info: coachInfo, key: () => (S.mode === "ex" ? S.exId : "free") }, $);
 
 document.addEventListener("click", (e) => {
   const tm = e.target.closest("[data-term]");
