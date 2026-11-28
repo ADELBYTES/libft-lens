@@ -2,9 +2,12 @@ import { CSyntaxError } from "./parser.js";
 import { run } from "./interp.js";
 import { buildFlow } from "./flow.js";
 import { checkFunction, normCheck, fileCheck, linkable } from "./checks.js";
-import { CATALOG, TESTS } from "./libft.js";
+import { CATALOG } from "./libft.js";
 import { EX, PARTS, PACKS, ALL } from "./exercises.js";
-import { expand, insertBlock, PLACEHOLDER_RE } from "./blocks.js";
+import { insertBlock, PLACEHOLDER_RE } from "./blocks.js";
+import { kindOf, fileOf, fnsOf, partOf, packOf, exOfFn, refOf, testsOf, filesFor, HEADERS } from "./project.js";
+import { makeDryRun } from "./projectfiles.js";
+import { typeName } from "./types.js";
 import { assemble, compile, labelsOf, testLine } from "./program.js";
 import { summarize } from "./worker.js";
 import { SAMPLES } from "./samples.js";
@@ -18,11 +21,13 @@ const store = {
 const PTR = ["var(--accent)", "var(--ptr2)", "var(--ptr3)", "var(--ptr4)"];
 const reduceMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const MAX_CODE = 100000;
-const REF = Object.fromEntries(ALL.map((n) => [n, expand(EX[n].solution)]));
+// statics renamed to stay private to their file show under their own name
+const plainName = (s) => String(s).replace(/@[\w.:]+/g, "");
+const firstC = (pack) => PACKS[pack].order.find((n) => kindOf(n) === "c");
 
 const S = {
   mode: store.get("mode", "ex"),
-  exId: ALL.includes(store.get("ex", "")) ? store.get("ex", "") : ALL[0],
+  exId: ALL.includes(store.get("ex", "")) ? store.get("ex", "") : firstC("libft"),
   code: "",
   live: null,
   trace: null,
@@ -44,24 +49,31 @@ const S = {
 };
 
 const codeKey = () => (S.mode === "ex" ? "code:" + S.exId : "code:free");
-const loadCode = () => store.get(codeKey(), S.mode === "ex" ? REF[S.exId].starter : SAMPLES[0].code);
+const loadCode = () => store.get(codeKey(), S.mode === "ex" ? refOf(S.exId).starter : SAMPLES[0].code);
 
 /* ---------------- linking and running ---------------- */
 
-const packOf = (n) => (CATALOG[n] ? CATALOG[n].pack : "libft");
 // a test passes the exercise only through its mandatory tests; bonus tests are extra
-const mandatoryOk = (n, res) => TESTS[n].every((t, k) => t.bonus || (res[k] && res[k].ok));
+const mandatoryOk = (n, res) => testsOf(n).every((t, k) => t.bonus || (res[k] && res[k].ok));
+const isStatic = () => S.mode === "ex" && kindOf(S.exId) !== "c";
+
+// the project headers for #include: yours once it passes its checks, otherwise the built-in one
+const headerText = (h) => { const own = store.get("code:" + h, null); return own != null && S.status[h] === "pass" ? own : refOf(h).full; };
+const filesNow = () => filesFor(S.mode === "ex" ? S.exId : null, headerText);
 
 // what still stops an exercise from counting as complete, even when its tests pass
-function blockersFor(n, code, res) {
+function blockersFor(n, code, res, files = filesFor(n, headerText)) {
+  if (kindOf(n) !== "c") return [];
   let program;
-  try { program = compile(assemble({ code })); } catch { return ["the code does not compile"]; }
-  const fn = program.items.find((f) => f.k === "func" && f.name === n && f.file === "main");
-  if (!fn) return [`${n} is missing from your code`];
+  try { program = compile(assemble({ code, files })); } catch { return ["the code does not compile"]; }
   const out = [];
-  const chk = checkFunction(program, fn, { pack: packOf(n) });
-  if (chk.protoOk === false) out.push("the prototype differs from the subject");
-  for (const f of new Set(chk.forbidden.map((x) => x.name))) out.push(`it calls ${f}(), which is not allowed here`);
+  for (const name of fnsOf(n)) {
+    const fn = program.items.find((f) => f.k === "func" && f.name === name && f.file === "main");
+    if (!fn) { out.push(`${name} is missing from your code`); continue; }
+    const chk = checkFunction(program, fn, { pack: packOf(n) });
+    if (chk.protoOk === false) out.push(`the prototype of ${name} differs from the subject`);
+    for (const f of new Set(chk.forbidden.map((x) => x.name))) out.push(`${name} calls ${f}(), which is not allowed here`);
+  }
   const file = fileCheck(program, code, { pack: packOf(n) });
   const cc = file.filter((x) => x.kind === "cc").length + new Set((res || []).flatMap((r) => r.cc || [])).size;
   if (cc) out.push(`${cc} problem${cc > 1 ? "s" : ""} that cc -Wall -Wextra -Werror refuses`);
@@ -70,17 +82,21 @@ function blockersFor(n, code, res) {
   return out;
 }
 
+// the file that defines a function, linked whole: yours once it passes, otherwise the built-in one
 function library(name) {
-  if (S.mode === "ex" && name === S.exId) return null; // never link the answer to the exercise being solved
+  const ex = exOfFn(name);
+  if (!ex) return null;
+  if (S.mode === "ex" && ex === S.exId) return null; // never link the answer to the exercise being solved
   if (S.mode === "ex" && !linkable(name, packOf(S.exId))) return null; // e.g. libft is forbidden in get_next_line
-  const own = store.get("code:" + name, null);
-  if (own && S.status[name] === "pass") return { code: own, from: "yours" };
-  return REF[name] ? { code: REF[name].full, from: "built-in" } : null;
+  const own = store.get("code:" + ex, null);
+  if (own && S.status[ex] === "pass") return { code: own, from: "yours", unit: ex };
+  return { code: refOf(ex).full, from: "built-in", unit: ex };
 }
 
 function analyze() {
+  if (S.mode === "ex" && kindOf(S.exId) === "make") { S.live = { program: null, error: null, fns: [], checks: [], norm: [], file: [] }; return; }
   try {
-    const program = compile(assemble({ code: S.code }));
+    const program = compile(assemble({ code: S.code, files: filesNow() }));
     const fns = program.items.filter((f) => f.k === "func" && f.file === "main");
     S.live = { program, error: null, fns, checks: fns.filter((f) => f.name !== "main").map((f) => checkFunction(program, f, { pack: packOf(S.exId) })), norm: normCheck(program, S.code), file: fileCheck(program, S.code, { pack: S.mode === "ex" ? packOf(S.exId) : null }) };
   } catch (e) {
@@ -114,12 +130,31 @@ function runInline(msg) {
 
 function currentHarness() {
   if (S.mode !== "ex") return null;
-  const tests = TESTS[S.exId];
+  const tests = testsOf(S.exId);
   const k = Math.min(S.selTest[S.exId] || 0, tests.length - 1);
   return { ...tests[k], index: k };
 }
 
+// headers and Makefiles are checked here, without the interpreter
+function runStatic() {
+  const n = S.exId;
+  const res = testsOf(n).map((t) => { try { return t.run(S.code); } catch (e) { return { ok: false, msgs: [`The checker could not read this file: ${e.message}`] }; } });
+  S.testRes[n] = res;
+  // open the first failing check, unless one was picked
+  if (S.selTest[n] == null) { const k = res.findIndex((r, i) => !r.ok && !testsOf(n)[i].bonus); if (k >= 0) S.selTest[n] = k; }
+  S.blockers = [];
+  S.status[n] = mandatoryOk(n, res) ? "pass" : "fail";
+  store.set("status", S.status);
+  S.stale = false;
+  S.trace = null;
+  S.pending = null;
+  const mand = testsOf(n).filter((t) => !t.bonus), passed = mand.filter((t) => res[testsOf(n).indexOf(t)].ok).length;
+  setLive(passed === mand.length ? `all ${mand.length} checks pass` : `${passed} of ${mand.length} checks pass`, passed === mand.length ? "ok" : "bad");
+  renderAll();
+}
+
 function runNow() {
+  if (isStatic()) { runStatic(); return; }
   if (S.live && S.live.error) {
     // code that does not compile has no results and is not complete
     S.stale = false;
@@ -130,8 +165,9 @@ function runNow() {
     return;
   }
   const harness = currentHarness();
-  const traceA = assemble({ code: S.code, harness, library });
-  const tests = S.mode === "ex" ? TESTS[S.exId].map((t) => assemble({ code: S.code, harness: t, library })) : null;
+  const files = filesNow();
+  const traceA = assemble({ code: S.code, harness, library, files });
+  const tests = S.mode === "ex" ? testsOf(S.exId).map((t) => assemble({ code: S.code, harness: t, library, files })) : null;
   const id = ++S.seq;
   const msg = { id, trace: traceA, tests };
   S.pending = { id, traceA, harness, msg };
@@ -169,7 +205,7 @@ function onResults(out) {
     S.prevArrows = {};
     const res = S.testRes[S.exId];
     if (S.mode === "ex" && res) {
-      const mand = TESTS[S.exId].map((x, k) => [x, res[k]]).filter(([x]) => !x.bonus), passed = mand.filter(([, r]) => r.ok).length;
+      const mand = testsOf(S.exId).map((x, k) => [x, res[k]]).filter(([x]) => !x.bonus), passed = mand.filter(([, r]) => r.ok).length;
       const all = mand.length === 1 ? "the test passes" : `all ${mand.length} tests pass`;
       const complete = S.status[S.exId] === "pass";
       setLive(passed === mand.length ? (complete ? all : `${all}, checks still failing`) : `${passed} of ${mand.length} tests pass`, complete ? "ok" : "bad");
@@ -202,11 +238,11 @@ function expectAfter(k) {
 }
 
 // steps where the practised function is entered from outside (recursive calls do not count)
+// calls into this file from outside it (the test driver): recursion and the file's own helpers do not count
 function outerCalls() {
-  if (!S.trace) return [];
-  const target = S.mode === "ex" ? S.exId : null;
-  if (!target) return [];
-  return S.trace.result.steps.flatMap((s, k) => (s.kind === "enter" && s.fn === target && s.frames.filter((f) => f.name === target).length === 1 ? [k] : []));
+  if (!S.trace || S.mode !== "ex") return [];
+  const mine = new Set(fnsOf(S.exId));
+  return S.trace.result.steps.flatMap((s, k) => (s.kind === "enter" && mine.has(s.fn) && s.frames.filter((f) => mine.has(f.name)).length === 1 ? [k] : []));
 }
 
 // how an argument reads to a person: 'm' (109) for characters, "hi!" for strings
@@ -238,13 +274,13 @@ function renderCtx() {
   const name = S.trace.harness.name.replace(/^bonus: /, "");
   let h = `<span class="ctx-test">Test <b>${esc(name)}</b></span>`;
   const cur = [...calls].reverse().find((k) => k <= S.pos);
-  if (!calls.length) h += `<span class="ctx-call">${esc(S.exId)}() is never called in this run.</span>`;
-  else if (cur == null) h += `<span class="ctx-call">Before the first call of <code>${esc(S.exId)}()</code></span><span class="ctx-acts"><button class="mini" data-goto="${calls[0]}">Go to the first call</button></span>`;
+  if (!calls.length) h += `<span class="ctx-call">${esc(fnsOf(S.exId).join("(), "))}() ${fnsOf(S.exId).length > 1 ? "are" : "is"} never called in this run.</span>`;
+  else if (cur == null) h += `<span class="ctx-call">Before the first call of <code>${esc(steps[calls[0]].fn)}()</code></span><span class="ctx-acts"><button class="mini" data-goto="${calls[0]}">Go to the first call</button></span>`;
   else {
     const ci = calls.indexOf(cur), st = steps[cur], fr = st.frames[st.frames.length - 1];
     const args = fr.vars.filter((v) => v.param).map((v) => argText(v, st)).join(", ");
     const exp = expectAfter(cur);
-    h += `<span class="ctx-call">Call ${ci + 1} of ${calls.length}: <code>${esc(S.exId)}(${esc(args)})</code></span>`;
+    h += `<span class="ctx-call">Call ${ci + 1} of ${calls.length}: <code>${esc(st.fn)}(${esc(args)})</code></span>`;
     if (exp) h += `<span class="ctx-exp ${exp.ok ? "ok" : "bad"}">${exp.ok ? "✓" : "✗"} ${esc(tidy(exp.msg))}</span>`;
     h += `<span class="ctx-acts"><button class="mini" data-goto="${cur}">Start this call</button>${calls[ci + 1] != null ? `<button class="mini" data-goto="${calls[ci + 1]}">Next call</button>` : ""}</span>`;
   }
@@ -383,6 +419,10 @@ function renderNarr() {
   const s = snap();
   if (!S.trace) {
     const err = S.live && S.live.error;
+    if (isStatic()) {
+      $("narr").innerHTML = `<p>${kindOf(S.exId) === "make" ? "A Makefile does not run here. The Output panel shows what <code>make</code> would print, and the checks test your rules like an evaluation." : "A header only declares things, so nothing runs. The checks read it the way cc and norminette do."}</p>`;
+      return;
+    }
     $("narr").innerHTML = err
       ? `<div class="banner error">Line ${err.line}: ${esc(err.msg)}</div>`
       : `<p>${S.mode === "free" && S.live && !S.live.fns.some((f) => f.name === "main") ? "Add a <code>main</code> that calls your function to see it run." : "Waiting for the first run…"}</p>`;
@@ -410,13 +450,13 @@ function renderNarr() {
   let head;
   const label = S.trace.labels.get(s.node);
   switch (s.kind) {
-    case "enter": head = `Called <code>${esc(s.fn)}()</code>. A new stack frame opens and each parameter gets a copy of its argument.`; break;
-    case "return": head = s.retVal != null ? `<code>${esc(s.retFn)}()</code> returns <b>${esc(s.retVal)}</b>. Its frame disappears on the next step.` : `<code>${esc(s.retFn)}()</code> is finished. Its frame disappears on the next step.`; break;
+    case "enter": head = `Called <code>${esc(plainName(s.fn))}()</code>. A new stack frame opens and each parameter gets a copy of its argument.`; break;
+    case "return": head = s.retVal != null ? `<code>${esc(plainName(s.retFn))}()</code> returns <b>${esc(s.retVal)}</b>. Its frame disappears on the next step.` : `<code>${esc(plainName(s.retFn))}()</code> is finished. Its frame disappears on the next step.`; break;
     case "end":
       head = `Finished.`;
       if (s.leaks && s.leaks.length) banners.push(`<div class="banner error">Memory leak: ${s.leaks.map((l) => `${l.size} bytes from ${where(lineFile(l.line), l.line)}`).join(", ")} never freed.</div>`);
       break;
-    case "error": head = `Stopped ${s.line ? "at " + where(s.file, s.line, s.fn) : ""}.`; banners.push(`<div class="banner error">${esc(s.error.msg)}</div>`); break;
+    case "error": head = `Stopped ${s.line ? "at " + where(s.file, s.line, s.fn) : ""}.`; banners.push(`<div class="banner error">${esc(plainName(s.error.msg))}</div>`); break;
     default: head = `Next: ${where(s.file, s.line, s.fn)}${label ? ` <code>${esc(label)}</code>` : ""}`;
   }
   let h = "";
@@ -436,11 +476,24 @@ function linkedFrom(name) {
 
 /* ---------------- memory ---------------- */
 
+// what a header gives the files that include it, or where a Makefile's output goes
+function staticView() {
+  if (kindOf(S.exId) === "make") return `<p class="empty">A Makefile has no memory to show. Look at the Output panel: it is what <code>make</code> would print, run twice.</p>`;
+  const p = S.live && S.live.program;
+  if (!p) return `<p class="empty">${S.live && S.live.error ? "Fix the error to see what this header declares." : "Nothing declared yet."}</p>`;
+  const types = [...p.typedefs].filter(([name, t]) => t.k === "struct" && t.fields && /^t_/.test(name));
+  const protos = p.items.filter((it) => it.k === "proto");
+  let h = `<div class="sec">What ${esc(fileOf(S.exId))} gives every file that includes it</div>`;
+  for (const [name, t] of types) h += `<div class="frame static-f"><div class="frame-h">${esc(name)}<span>struct ${esc(t.tag || "")}</span></div>${t.fields.map((f) => `<div class="var"><span class="vn">${esc(f.name)}</span><span class="vt">${esc(typeName(f.type))}</span></div>`).join("")}</div>`;
+  h += `<div class="sec">${protos.length} prototype${protos.length === 1 ? "" : "s"}</div><ul class="decls">${protos.map((it) => `<li><code>${esc(typeName(it.type, it.name))}</code></li>`).join("")}</ul>`;
+  return h;
+}
+
 function renderMemory(anim = false) {
   const s = snap();
   const mem = $("mem");
   if (!s) {
-    mem.innerHTML = `<p class="empty">Memory appears here while your code runs: each function call gets a stack frame, and every array, string literal and malloc block is drawn byte by byte.</p>`;
+    mem.innerHTML = isStatic() ? staticView() : `<p class="empty">Memory appears here while your code runs: each function call gets a stack frame, and every array, string literal and malloc block is drawn byte by byte.</p>`;
     S.arrowList = null;
     return;
   }
@@ -519,7 +572,7 @@ function renderMemory(anim = false) {
     }
     const linked = S.trace.program.items.some((it) => it.k === "func" && it.name === f.name && it.file === "lib");
     const state = top ? (s.kind === "error" ? "crashed here" : "running") : "waiting";
-    h += `<div class="frame${top && s.frames.filter((x) => !x.isStatic).length > 1 ? " top-f" : ""}" data-key="f${f.id}"><div class="frame-h">${esc(f.name)}()<span>${linked ? "linked · " : ""}${state}</span></div>`;
+    h += `<div class="frame${top && s.frames.filter((x) => !x.isStatic).length > 1 ? " top-f" : ""}" data-key="f${f.id}"><div class="frame-h">${esc(plainName(f.name))}()<span>${linked ? "linked · " : ""}${state}</span></div>`;
     h += f.vars.length ? f.vars.map((v) => varRow(v, `${f.id}.${v.name}`, false, v.block)).join("") : '<div class="none">no variables yet</div>';
     h += "</div>";
   });
@@ -765,9 +818,9 @@ function renderFlow(anim = false) {
   if (s && s.fn) fnItem = S.trace.program.items.find((it) => it.k === "func" && it.name === s.fn);
   if (!fnItem && S.live && S.live.fns.length) {
     const fns = S.live.fns;
-    fnItem = fns.find((f) => S.cursorLine >= f.line && S.cursorLine <= f.endLine) || fns.find((f) => f.name === S.exId) || fns.find((f) => f.name !== "main") || fns[0];
+    fnItem = fns.find((f) => S.cursorLine >= f.line && S.cursorLine <= f.endLine) || fns.find((f) => fnsOf(S.exId).includes(f.name)) || fns.find((f) => f.name !== "main") || fns[0];
   }
-  if (!fnItem) { el.innerHTML = `<p class="msg">${S.live && S.live.error ? "Fix the syntax error to see the flow." : "Write a function to see its flow."}</p>`; return; }
+  if (!fnItem) { el.innerHTML = `<p class="msg">${isStatic() ? "Headers and Makefiles have no flow: they never run." : S.live && S.live.error ? "Fix the syntax error to see the flow." : "Write a function to see its flow."}</p>`; return; }
   const live = !s || !s.fn;
   const { nodes, edges } = flowOf(fnItem);
   const counts = {};
@@ -843,11 +896,12 @@ function renderRail() {
   }).join("");
   let h = "", part = null;
   PACKS[pack].order.forEach((n, i) => {
-    const p = CATALOG[n].part;
+    const p = partOf(n);
     // section labels double as jump targets
-    if (p !== part && pack === "libft") { part = p; h += `<button class="part" data-jump="${esc(String(p))}">${PARTS[p]}</button>`; }
+    if (p !== part) { part = p; h += `<button class="part" data-jump="${esc(String(p))}">${PARTS[p]}</button>`; }
     const st = S.status[n];
-    h += `<button data-ex="${n}" data-part="${esc(String(p))}" aria-current="${n === S.exId}"><span class="pip ${st || ""}${S.assisted[n] ? " assisted" : ""}">${st === "pass" ? "✓" : st === "fail" ? "!" : i + 1}</span>${n.replace(/^ft_|^pf_|^gnl_/, "")}</button>`;
+    const label = kindOf(n) === "c" && pack === "libft" ? n.replace(/^ft_/, "") : fileOf(n);
+    h += `<button data-ex="${esc(n)}" data-part="${esc(String(p))}" data-kind="${kindOf(n)}" aria-current="${n === S.exId}"><span class="pip ${st || ""}${S.assisted[n] ? " assisted" : ""}">${st === "pass" ? "✓" : st === "fail" ? "!" : i + 1}</span>${esc(label)}</button>`;
   });
   rail.innerHTML = h;
   filterRail();
@@ -904,7 +958,7 @@ function renderBadge() {
   if (S.mode !== "ex") { badge.textContent = ""; badge.className = "mbadge"; return; }
   if (S.stale) { badge.textContent = "…"; badge.className = "mbadge"; return; }
   if (!res) { badge.textContent = S.live && S.live.error ? "!" : ""; badge.className = "mbadge bad"; return; }
-  const tests = TESTS[S.exId], mand = tests.filter((t) => !t.bonus).length;
+  const tests = testsOf(S.exId), mand = tests.filter((t) => !t.bonus).length;
   const passed = tests.filter((t, k) => !t.bonus && res[k] && res[k].ok).length;
   badge.textContent = `${passed}/${mand}`;
   badge.className = "mbadge " + (S.status[S.exId] === "pass" ? "ok" : "bad");
@@ -931,32 +985,50 @@ function renderExCard() {
   const card = $("exCard");
   card.hidden = S.mode !== "ex";
   if (card.hidden) return;
-  const n = S.exId, ex = EX[n], cat = CATALOG[n];
-  const chk = S.live && S.live.checks.find((c) => c.name === n);
-  const fnItem = S.live && S.live.fns.find((f) => f.name === n);
-  const norm = fnItem ? S.live.norm.filter((x) => x.line >= fnItem.line && x.line <= fnItem.endLine) : [];
+  const n = S.exId, ex = EX[n], kind = kindOf(n), pack = packOf(n);
+  const fns = fnsOf(n);
   let checks = "";
-  if (!chk) checks = `<span class="chip bad">${n} is missing from your code</span>`;
-  else {
-    checks += chk.protoOk ? '<span class="chip ok">✓ prototype</span>' : '<span class="chip bad">✗ prototype</span>';
-    checks += chk.forbidden.length ? `<span class="chip bad">✗ uses ${esc([...new Set(chk.forbidden.map((f) => f.name))].join(", "))}</span>` : '<span class="chip ok">✓ allowed functions</span>';
-    checks += norm.length ? `<span class="chip warn">${norm.length} Norm issue${norm.length > 1 ? "s" : ""}</span>` : '<span class="chip ok">✓ Norm (partial)</span>';
-    const ci = compileIssues();
-    if (ci.some((x) => x.kind === "cc")) checks += '<span class="chip bad">✗ cc -Werror would refuse</span>';
-    if (ci.some((x) => x.kind === "subject")) checks += '<span class="chip bad">✗ subject rule</span>';
-  }
   const issues = [];
-  if (chk && !chk.protoOk) issues.push(`Your prototype is <code>${esc(chk.got)}</code>; the subject says <code>${esc(chk.expected)}</code>.`);
-  if (chk) for (const f of chk.forbidden) issues.push(`Line ${f.line} calls <code>${esc(f.name)}()</code>. Allowed here: ${cat.allowed.length ? cat.allowed.join(", ") : "nothing"} and your own libft functions.`);
+  let norm = [];
+  if (kind === "c") {
+    for (const name of fns) {
+      const chk = S.live && S.live.checks.find((c) => c.name === name);
+      const fnItem = S.live && S.live.fns.find((f) => f.name === name);
+      if (fnItem) norm = norm.concat(S.live.norm.filter((x) => x.line >= fnItem.line && x.line <= fnItem.endLine));
+      if (!chk) { checks += `<span class="chip bad">${esc(name)} is missing from your code</span>`; continue; }
+      if (!chk.protoOk) issues.push(`Your prototype is <code>${esc(chk.got)}</code>; the subject says <code>${esc(chk.expected)}</code>.`);
+      for (const f of chk.forbidden) issues.push(`Line ${f.line} calls <code>${esc(f.name)}()</code>. Allowed in ${esc(name)}: ${CATALOG[name].allowed.length ? CATALOG[name].allowed.join(", ") : "nothing"} and your own project functions.`);
+    }
+    const all = fns.map((name) => S.live && S.live.checks.find((c) => c.name === name)).filter(Boolean);
+    if (all.length === fns.length) {
+      checks += all.every((c) => c.protoOk) ? '<span class="chip ok">✓ prototype' + (fns.length > 1 ? "s" : "") + "</span>" : '<span class="chip bad">✗ prototype</span>';
+      checks += all.some((c) => c.forbidden.length) ? '<span class="chip bad">✗ forbidden function</span>' : '<span class="chip ok">✓ allowed functions</span>';
+      checks += norm.length ? `<span class="chip warn">${norm.length} Norm issue${norm.length > 1 ? "s" : ""}</span>` : '<span class="chip ok">✓ Norm (partial)</span>';
+      const ci = compileIssues();
+      if (ci.some((x) => x.kind === "cc")) checks += '<span class="chip bad">✗ cc -Werror would refuse</span>';
+      if (ci.some((x) => x.kind === "subject")) checks += '<span class="chip bad">✗ subject rule</span>';
+    }
+  }
+  const allowed = [...new Set(fns.flatMap((name) => CATALOG[name].allowed))];
+  const protos = fns.map((name) => `<div class="proto">${syntax(CATALOG[name].proto)}</div>`).join("");
+  const using = kind === "c" ? headerNote(n) : "";
   card.innerHTML = `<div class="panel-b">
-    <div class="ex-title"><h2>${n}</h2><span class="part-l">${PARTS[cat.part]} · subject ${PACKS[cat.pack].subject}</span><div class="chips">${ex.concepts.map((c) => `<span class="chip concept">${esc(c)}</span>`).join("")}</div></div>
+    <div class="ex-title"><h2>${esc(fileOf(n))}</h2><span class="part-l">${esc(PARTS[partOf(n)])} · subject ${PACKS[pack].subject}</span><div class="chips">${ex.concepts.map((c) => `<span class="chip concept">${esc(c)}</span>`).join("")}</div></div>
     <p class="goal">${esc(ex.goal)}</p>
-    <div class="proto">${syntax(cat.proto)}</div>
-    <div class="chips"><span class="chip">allowed: ${cat.allowed.length ? cat.allowed.join(", ") : "no external functions"}</span>${checks}</div>
+    ${kind === "c" ? `${protos}<div class="chips"><span class="chip">allowed: ${allowed.length ? allowed.join(", ") : "no external functions"}</span>${checks}</div>` : `<p class="muted small">${kind === "make" ? "Checked like an evaluation: the rules, the flags, every file compiled, no relinking. The Output panel shows what make would run." : "Checked like cc and the Norm would: the include guard, every prototype from the subject, the types the exercises use."}</p>`}
+    ${using}
     ${issues.length ? `<ul class="issues">${issues.map((i) => `<li>${i}</li>`).join("")}</ul>` : ""}
     ${norm.length ? `<ul class="issues warn">${norm.slice(0, 4).map((x) => `<li>Line ${x.line}: ${esc(x.msg)}</li>`).join("")}</ul>` : ""}
     <div class="ex-actions"><button class="link" id="resetEx">${S.resetArmed ? "Click again to replace your code with the starter" : "Start over from the starter"}</button></div>
   </div>`;
+}
+
+// which header #include uses: the student's once it passes, so a broken one never blocks the others
+function headerNote(n) {
+  const mine = HEADERS.filter((h) => packOf(h) === packOf(n) && (!EX[h].part || EX[h].part === "files" || EX[n].headerAlias));
+  const names = mine.filter((h) => S.code.includes(`"${fileOf(h)}"`) || (EX[n].headerAlias && Object.keys(EX[n].headerAlias).some((a) => S.code.includes(`"${a}"`) && EX[n].headerAlias[a] === fileOf(h))));
+  if (!names.length) return "";
+  return `<p class="muted small">${names.map((h) => `${esc(fileOf(h))}: ${S.status[h] === "pass" ? "yours" : "the built-in one, until yours passes its checks"}`).join(" · ")}</p>`;
 }
 
 function stepBody(b, l, present) {
@@ -973,7 +1045,7 @@ function stepBody(b, l, present) {
 function renderStepbar() {
   const el = $("stepbar");
   if (S.mode !== "ex") { el.innerHTML = ""; return; }
-  const n = S.exId, { blocks } = REF[n];
+  const n = S.exId, { blocks } = refOf(n);
   const present = new Set(S.code.split("\n").map((l) => PLACEHOLDER_RE.exec(l)).filter(Boolean).map((m) => +m[2]));
   const b = blocks.find((x) => present.has(x.n));
   if (!b) { el.innerHTML = `<div class="stepbar done"><span class="num">✓</span><div><b>Every step is written.</b> <span class="muted">Check the tests on the right.</span></div></div>`; return; }
@@ -985,7 +1057,7 @@ function renderBlocks() {
   const el = $("blocks");
   if (S.mode !== "ex") { el.innerHTML = ""; return; }
   const n = S.exId;
-  const { blocks } = REF[n];
+  const { blocks } = refOf(n);
   const lv = S.reveal[n] || {};
   const present = new Set(S.code.split("\n").map((l) => PLACEHOLDER_RE.exec(l)).filter(Boolean).map((m) => +m[2]));
   const written = blocks.filter((b) => !present.has(b.n)).length;
@@ -1012,13 +1084,13 @@ function renderStuck() {
 }
 
 // the garbage values a missing return produces read better as words
-const tidy = (m) => String(m).replace(/-1094795586|3200171710/g, "garbage").replace(/0xdeadbeef/g, "a garbage pointer");
+const tidy = (m) => plainName(m).replace(/-1094795586|3200171710/g, "garbage").replace(/0xdeadbeef/g, "a garbage pointer");
 
 function headline(n, r) {
   const left = S.code.split("\n").filter((l) => PLACEHOLDER_RE.test(l)).length;
-  const total = REF[n].blocks.length;
+  const total = refOf(n).blocks.length;
   if (left === total) return `Not written yet: replace ${total > 1 ? `the ${total} ▢ steps` : "the ▢ step"} in your code with your own lines.`;
-  if (r.error) return r.error;
+  if (r.error) return tidy(r.error);
   if (r.warns && r.warns.some((w) => /without a return/.test(w))) return `${n}() reaches its closing } without returning a value. Add a return.`;
   if (r.warns && r.warns.some((w) => /never given a value/.test(w))) return `${n}() returns a variable it never set.`;
   const failed = r.failed || r.msgs;
@@ -1032,7 +1104,7 @@ function renderTests() {
   panel.hidden = S.mode !== "ex";
   if (panel.hidden) return;
   panel.classList.toggle("stale", !!S.stale);
-  const n = S.exId, tests = TESTS[n], res = S.testRes[n];
+  const n = S.exId, tests = testsOf(n), res = S.testRes[n];
   const sel = Math.min(S.selTest[n] || 0, tests.length - 1);
   const mand = tests.filter((t) => !t.bonus).length;
   $("testsHint").textContent = S.stale ? "outdated: runs again when you pause" : res ? `${tests.filter((t, k) => !t.bonus && res[k] && res[k].ok).length} of ${mand} pass` : S.live && S.live.error ? "fix the syntax error to run them" : "";
@@ -1041,12 +1113,12 @@ function renderTests() {
     return `<button class="tchip${t.bonus ? " bonus" : ""}" data-test="${k}" aria-pressed="${k === sel}"><span class="r ${r ? (r.ok ? "ok" : "bad") : "idle"}">${r ? (r.ok ? "✓" : "✗") : "·"}</span>${esc(t.name.replace(/^bonus: /, ""))}${t.bonus ? '<span class="bonus-tag">bonus</span>' : ""}</button>`;
   }).join("") + "</div>";
   const r = res && res[sel];
-  if (!res && S.live && S.live.error) h += `<div class="tdetail"><p class="headline bad">Your code does not compile (line ${S.live.error.line}), so no test can run.</p></div>`;
+  if (!res && S.live && S.live.error && !isStatic()) h += `<div class="tdetail"><p class="headline bad">Your code does not compile (line ${S.live.error.line}), so no test can run.</p></div>`;
   else if (r && !r.ok) {
     h += `<div class="tdetail"><p class="headline bad">${esc(headline(n, r))}</p>`;
     h += `<details><summary>Details (${r.msgs.length})</summary>${r.msgs.map((m) => `<small>${esc(tidy(m))}</small>`).join("")}</details>`;
-    h += `<button class="link only-mobile" data-mview="viz">Watch this test run</button></div>`;
-  } else if (r) h += `<div class="tdetail"><span class="watch">This test passes. The memory view shows it running your code.</span><button class="link only-mobile" data-mview="viz">Watch it run</button></div>`;
+    h += isStatic() ? "</div>" : `<button class="link only-mobile" data-mview="viz">Watch this test run</button></div>`;
+  } else if (r) h += isStatic() ? `<div class="tdetail"><span class="watch">This check passes.</span></div>` : `<div class="tdetail"><span class="watch">This test passes. The memory view shows it running your code.</span><button class="link only-mobile" data-mview="viz">Watch it run</button></div>`;
   if (res && !S.stale && mandatoryOk(n, res) && S.blockers && S.blockers.length) {
     h += `<div class="allpass"><div class="banner warn">The tests pass, but the exercise is not complete yet: ${S.blockers.map(esc).join("; ")}.</div></div>`;
   } else if (res && !S.stale && mandatoryOk(n, res)) {
@@ -1054,7 +1126,7 @@ function renderTests() {
     const next = order[order.indexOf(n) + 1];
     const bonus = tests.filter((t) => t.bonus);
     const bonusNote = bonus.length ? (bonus.every((t) => res[tests.indexOf(t)].ok) ? " Bonus too!" : " The bonus tests are optional.") : "";
-    h += `<div class="allpass"><span class="banner ok">Exercise complete: tests pass and the checks are clean${S.assisted[n] ? " (with revealed code: try it again from scratch later)" : ""}.${bonusNote}</span>${next ? `<button class="btn" data-ex="${next}">Next: ${next}</button>` : ""}</div>`;
+    h += `<div class="allpass"><span class="banner ok">Exercise complete: tests pass and the checks are clean${S.assisted[n] ? " (with revealed code: try it again from scratch later)" : ""}.${bonusNote}</span>${next ? `<button class="btn" data-ex="${esc(next)}">Next: ${esc(fileOf(next))}</button>` : ""}</div>`;
   }
   $("tests").innerHTML = h;
 }
@@ -1069,7 +1141,10 @@ function renderControls() {
   for (const id of ["bFirst", "bPrev", "bPlay", "bNext", "bLast"]) $(id).disabled = !n;
 }
 
-function renderOut() { const s = snap(); $("out").textContent = s ? s.stdout : ""; }
+function renderOut() {
+  if (S.mode === "ex" && kindOf(S.exId) === "make") { $("out").textContent = makeDryRun(S.exId, S.code); return; }
+  const s = snap(); $("out").textContent = s ? s.stdout : "";
+}
 
 function renderStep(scroll = true, anim = false) {
   renderControls(); renderEditor(anim); renderCtx(); renderNarr(); renderMemory(anim); renderFlow(anim); renderOut();
@@ -1080,6 +1155,7 @@ function renderStep(scroll = true, anim = false) {
 
 function renderAll() {
   document.body.dataset.mode = S.mode;
+  document.body.dataset.kind = S.mode === "ex" ? kindOf(S.exId) : "c";
   $("modeEx").setAttribute("aria-selected", S.mode === "ex");
   $("modeFree").setAttribute("aria-selected", S.mode === "free");
   $("sampleWrap").hidden = S.mode !== "free";
@@ -1144,7 +1220,7 @@ document.addEventListener("click", (e) => {
   const jB = e.target.closest("[data-jump]");
   if (jB) { const first = $("rail").querySelector(`[data-ex][data-part="${jB.dataset.jump}"]`); if (first) $("rail").scrollTo({ left: jB.offsetLeft - 8, behavior: reduceMotion() ? "auto" : "smooth" }); return; }
   const packB = e.target.closest("[data-pack]");
-  if (packB) { const id = packB.dataset.pack; const last = store.get("packEx:" + id, null); openExercise(PACKS[id].order.includes(last) ? last : PACKS[id].order[0]); return; }
+  if (packB) { const id = packB.dataset.pack; const last = store.get("packEx:" + id, null); openExercise(PACKS[id].order.includes(last) ? last : firstC(id)); return; }
   const exB = e.target.closest("[data-ex]");
   if (exB) { openExercise(exB.dataset.ex); return; }
   const tB = e.target.closest("[data-test]");
@@ -1166,7 +1242,7 @@ document.addEventListener("click", (e) => {
   }
   const ins = e.target.closest("[data-insert]");
   if (ins) {
-    const b = REF[S.exId].blocks.find((x) => x.n === +ins.dataset.insert);
+    const b = refOf(S.exId).blocks.find((x) => x.n === +ins.dataset.insert);
     const next = insertBlock(S.code, b);
     if (next != null) { setCode(next); renderBlocks(); }
     return;
@@ -1175,7 +1251,7 @@ document.addEventListener("click", (e) => {
   if (e.target.id === "resetEx") {
     if (!S.resetArmed) { S.resetArmed = true; renderExCard(); return; }
     S.resetArmed = false;
-    setCode(REF[S.exId].starter);
+    setCode(refOf(S.exId).starter);
     renderAll();
   }
 });
@@ -1215,23 +1291,27 @@ $("restore").onclick = () => {
 // on load every saved file is re-run against its tests and the marks are
 // rebuilt from the results. Linked functions use the built-in versions here.
 function verifyProgress() {
-  const names = ALL.filter((n) => { const c = store.get("code:" + n, null); return c != null && c !== REF[n].starter; });
-  const builtin = (owner) => (n) => (n === owner || !linkable(n, packOf(owner)) ? null : REF[n] ? { code: REF[n].full, from: "built-in" } : null);
+  const names = ALL.filter((n) => { const c = store.get("code:" + n, null); return c != null && c !== refOf(n).starter && c.length <= MAX_CODE; });
+  const status = {};
+  // headers and Makefiles first: the C files are checked with the headers that pass
+  for (const n of names.filter((x) => kindOf(x) !== "c")) status[n] = mandatoryOk(n, testsOf(n).map((t) => t.run(store.get("code:" + n, "")))) ? "pass" : "fail";
+  const header = (h) => { const own = store.get("code:" + h, null); return own != null && status[h] === "pass" ? own : refOf(h).full; };
+  // linked files use the built-in versions here
+  const builtin = (owner) => (fn) => { const ex = exOfFn(fn); return !ex || ex === owner || !linkable(fn, packOf(owner)) ? null : { code: refOf(ex).full, from: "built-in", unit: ex }; };
   const jobs = [];
-  for (const n of names) {
-    const code = store.get("code:" + n, "");
-    if (code.length > MAX_CODE) continue;
-    for (const t of TESTS[n]) if (!t.bonus) jobs.push({ n, a: assemble({ code, harness: t, library: builtin(n) }) });
+  for (const n of names.filter((x) => kindOf(x) === "c")) {
+    const code = store.get("code:" + n, ""), files = filesFor(n, header);
+    for (const t of testsOf(n)) if (!t.bonus) jobs.push({ n, files, a: assemble({ code, harness: t, library: builtin(n), files }) });
   }
   const done = (results) => {
-    const status = {}, byEx = {};
-    jobs.forEach((j, k) => { (byEx[j.n] = byEx[j.n] || []).push(results[k]); status[j.n] = status[j.n] === "fail" || !results[k].ok ? "fail" : "pass"; });
-    for (const n of Object.keys(status)) if (status[n] === "pass" && blockersFor(n, store.get("code:" + n, ""), byEx[n]).length) status[n] = "fail";
+    const byEx = {}, files = {};
+    jobs.forEach((j, k) => { (byEx[j.n] = byEx[j.n] || []).push(results[k]); files[j.n] = j.files; status[j.n] = status[j.n] === "fail" || !results[k].ok ? "fail" : "pass"; });
+    for (const n of Object.keys(byEx)) if (status[n] === "pass" && blockersFor(n, store.get("code:" + n, ""), byEx[n], files[n]).length) status[n] = "fail";
     S.status = status;
     store.set("status", status);
     renderRail();
   };
-  if (!jobs.length) { S.status = {}; store.set("status", {}); renderRail(); return; }
+  if (!jobs.length) { done([]); return; }
   try {
     const w = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
     const timer = setTimeout(() => w.terminate(), 20000);
