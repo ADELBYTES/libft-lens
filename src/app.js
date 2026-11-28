@@ -1574,7 +1574,7 @@ async function runTester(pack, codeOf, { undo = false } = {}) {
   $("testerStop").remove();
   const sum = document.createElement("div");
   sum.className = "t-sum " + (ko ? "ko" : "ok");
-  sum.textContent = `${ok} of ${ok + ko} files OK${skipped ? `, ${skipped} not tested` : ""}.`;
+  sum.textContent = ok + ko ? `${ok} of ${ok + ko} files OK${skipped ? `, ${skipped} not tested` : ""}.` : "Nothing to test yet: write some exercises, or load your project folder.";
   out.appendChild(sum);
   out.scrollTop = out.scrollHeight;
   $("testerActs").insertAdjacentHTML("afterbegin", `<button class="btn" data-dlg="again" data-pack="${esc(pack)}">Run again</button>`);
