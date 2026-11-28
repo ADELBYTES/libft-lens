@@ -81,6 +81,8 @@ function rawTokens(src, macros, files, depth = 0) {
     const c = src[i];
     if (c === "\n") { line++; i++; lineStart = i; atLineStart = true; continue; }
     if (c === " " || c === "\t" || c === "\r" || c === "\f" || c === "\v") { i++; continue; }
+    // a backslash at the end of a line joins it to the next one
+    if (c === "\\" && (src[i + 1] === "\n" || (src[i + 1] === "\r" && src[i + 2] === "\n"))) { i += src[i + 1] === "\r" ? 3 : 2; line++; lineStart = i; continue; }
     // inside a branch that is switched off, only directives matter
     if (!live() && !(c === "#" && atLineStart)) { while (i < src.length && src[i] !== "\n") i++; continue; }
     if (c === "/" && src[i + 1] === "/") { while (i < src.length && src[i] !== "\n") i++; continue; }

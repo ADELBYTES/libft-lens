@@ -362,7 +362,12 @@ export function parse(src, { file = "main", prelude = "", defines = {}, files } 
       const t = next();
       const type = parseTypeName();
       expect(")", "after the cast type");
-      if (at("{")) err("compound literals are not supported");
+      // (t_point){x, y}: an unnamed object of that type, made on the spot
+      if (at("{")) {
+        const init = parseInitializer();
+        const ctype = type.k === "arr" && type.n == null ? { ...type, n: init.items.length } : type;
+        return mk("compound", t, { type: ctype, init });
+      }
       return mk("cast", t, { type, e: parseCast() });
     }
     return parseUnary();

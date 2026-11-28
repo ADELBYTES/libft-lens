@@ -175,3 +175,17 @@ test("assemble passes project files to the parser", () => {
   const a = assemble({ code: '#include "libft.h"\nint\tmain(void)\n{\n\treturn (LIMIT);\n}\n', files: { "libft.h": "#define LIMIT 9\n" } });
   assert.equal(run(compile(a)).exitCode, 9);
 });
+
+test("main gets the program's arguments, writable like on a real machine", () => {
+  const src = "#include <unistd.h>\n\nint\tmain(int argc, char **argv)\n{\n\targv[1][0] = 'X';\n\twrite(1, argv[1], 3);\n\twrite(1, argv[2], 1);\n\treturn (argc + (argv[3] == 0));\n}\n";
+  const r = run(parse(src), { argv: ["abc", "d"] });
+  assert.equal(r.stdout, "Xbcd");
+  assert.equal(r.exitCode, 4);
+  // no arguments: argc is 1 and argv[1] is the NULL that ends the array
+  assert.equal(run(parse("int\tmain(int argc, char **argv)\n{\n\treturn (argc + (argv[1] == 0));\n}\n")).exitCode, 2);
+});
+
+test("compound literals and backslash line continuations, as in flood_fill", () => {
+  const src = "typedef struct s_p\n{\n\tint\tx;\n\tint\ty;\n}\tt_p;\n\nint\tf(t_p p)\n{\n\treturn (p.x * 10 + \\\n\t\tp.y);\n}\n\nint\tmain(void)\n{\n\tint\ts;\n\tint\ti;\n\n\ts = 0;\n\ti = 0;\n\twhile (i < 2)\n\t{\n\t\ts += f((t_p){i + 5, 6});\n\t\ti++;\n\t}\n\treturn (s);\n}\n";
+  assert.equal(run(parse(src)).exitCode, 56 + 66);
+});

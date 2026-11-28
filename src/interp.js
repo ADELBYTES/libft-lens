@@ -47,6 +47,7 @@ export function exprStr(e) {
     case "pre": return `${e.op}${wrapP(e.e)}`;
     case "post": return `${wrapP(e.e)}${e.op}`;
     case "cast": return `(${typeName(e.type)})${wrapP(e.e)}`;
+    case "compound": return `(${typeName(e.type)}){…}`;
     case "bin": case "logic": return `${wrapP(e.l)} ${e.op} ${wrapP(e.r)}`;
     case "assign": return `${exprStr(e.l)} ${e.op} ${exprStr(e.r)}`;
     case "call": return `${exprStr(e.f)}(${e.args.map(exprStr).join(", ")})`;
@@ -498,10 +499,18 @@ class Interp {
         : `${entry}() is not defined.`, "link");
       const args = [];
       if (main.params.length >= 2) {
-        const name = this.literal([...new TextEncoder().encode("./a.out")], "argv[0]");
-        const argv = this.mem.alloc("global", 16, { name: "argv", type: arr(ptr(T.char), 2) });
-        this.mem.rawWriteInt(argv.addr, 8, BigInt(name)); this.mem.rawWriteInt(argv.addr + 8, 8, 0n);
-        args.push(intv(1), { t: ptr(ptr(T.char)), v: argv.addr });
+        // argv[0] is the program name; the arguments are writable strings, like on a real machine
+        const words = [this.opts.program || "./a.out", ...(this.opts.argv || [])];
+        const ptrs = words.map((w, k) => {
+          const bytes = [...new TextEncoder().encode(String(w)), 0];
+          const b = this.mem.alloc("global", bytes.length, { name: `argv[${k}]`, type: arr(T.char, bytes.length) });
+          bytes.forEach((x, j) => this.mem.rawWriteInt(b.addr + j, 1, BigInt(x)));
+          return b.addr;
+        });
+        const argv = this.mem.alloc("global", 8 * (ptrs.length + 1), { name: "argv", type: arr(ptr(T.char), ptrs.length + 1) });
+        ptrs.forEach((a, k) => this.mem.rawWriteInt(argv.addr + 8 * k, 8, BigInt(a)));
+        this.mem.rawWriteInt(argv.addr + 8 * ptrs.length, 8, 0n);
+        args.push(intv(words.length), { t: ptr(ptr(T.char)), v: argv.addr });
       }
       const r = this.callUser(main, args, null);
       exitCode = r && r.t.k === "int" ? Number(r.v) : 0;
@@ -898,6 +907,21 @@ class Interp {
         if (!f) throw new CRuntimeError(`${typeName(base.t)} has no field named ${e.name}.`, "name");
         return { addr: base.addr + f.offset, t: f.type, label: exprStr(e) };
       }
+      case "compound": {
+        // lives in the current frame, like a local variable without a name; made once per frame, filled each time
+        const fr = this.frames[this.frames.length - 1];
+        fr.compounds = fr.compounds || new Map();
+        let v = fr.compounds.get(e);
+        if (!v) {
+          const label = `(${typeName(e.type)}){…}`;
+          const b = this.mem.alloc("stack", sizeOf(e.type), { name: label, type: e.type, isVar: true, fnName: fr.name, frame: fr.id, align: 8 });
+          v = { name: label, t: e.type, addr: b.addr, block: b };
+          fr.compounds.set(e, v);
+          fr.vars.push(v);
+        }
+        this.initialize(v.addr, e.type, e.init, v.name);
+        return { addr: v.addr, t: e.type, label: v.name };
+      }
     }
     throw new CRuntimeError(`${exprStr(e)} cannot be assigned to or have its address taken.`, "type");
   }
@@ -910,7 +934,7 @@ class Interp {
         if (!a) { a = this.literal(e.v); this.literals.set(e.sid, a); }
         return { t: ptr(T.char), v: a };
       }
-      case "id": case "idx": case "mem": {
+      case "id": case "idx": case "mem": case "compound": {
         const l = this.lv(e);
         if (l.isFn) return { t: ptr(l.t), v: l.addr };
         return this.decay(l);
@@ -1105,7 +1129,7 @@ class Interp {
         if (f) return f.type;
         break;
       }
-      case "cast": return e.type;
+      case "cast": case "compound": return e.type;
       case "call": {
         const f = e.f.k === "id" && (this.funcs.get(e.f.name) || this.builtins[e.f.name]);
         if (f) return f.type.ret;
