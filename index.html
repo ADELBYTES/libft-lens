@@ -86,7 +86,12 @@
 
   <div class="col right">
     <section class="panel term-panel" id="examPanel" aria-label="Exam terminal">
-      <div class="panel-h"><h2>Terminal</h2><span class="hint">type help for the commands</span></div>
+      <div class="panel-h exam-tabs" role="tablist" aria-label="Exam view">
+        <button role="tab" id="exTabTerm" aria-selected="true">Terminal</button>
+        <button role="tab" id="exTabBrowse" aria-selected="false">Subjects</button>
+        <span class="hint">type help for the commands</span>
+      </div>
+      <div class="ex-browse" id="examBrowse" hidden></div>
       <div class="term" id="term">
         <div class="term-out" id="termOut" aria-live="polite"></div>
         <div class="term-in"><span class="prompt" aria-hidden="true">examshell&gt;</span><input id="termIn" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Exam shell command"></div>

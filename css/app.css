@@ -486,3 +486,23 @@ body[data-mode="exam"] .v-code { display: block !important; }
 .coach-setup ol { padding-left: 20px; margin: 6px 0 10px; display: grid; gap: 6px; }
 .coach-setup code, .coach-err code { font-family: var(--font-code); font-size: 12.5px; background: var(--soft); padding: 1px 5px; border-radius: 4px; }
 .coach-err { color: var(--bad); font-size: 14px; margin: 0; }
+
+/* Exam 02: the Subjects tab */
+.exam-tabs { gap: 6px; }
+.exam-tabs [role="tab"] { font: inherit; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 7px; border: 1px solid transparent; background: none; color: var(--muted); cursor: pointer; }
+.exam-tabs [role="tab"][aria-selected="true"] { background: var(--accent-soft); color: var(--accent); }
+.exam-tabs .hint { margin-left: auto; }
+.ex-browse { padding: 12px 14px 14px; display: grid; gap: 14px; max-height: min(78vh, 760px); overflow-y: auto; }
+.ex-browse .pad { padding: 8px 2px; }
+.eb-level h3, .eb-detail h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; }
+.eb-names { display: flex; flex-wrap: wrap; gap: 5px; }
+.eb-names .chip-btn { font-family: var(--font-code); font-size: 12px; padding: 3px 8px; }
+.chip-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.eb-detail { border-top: 1px solid var(--line); padding-top: 12px; }
+.eb-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 8px; }
+.eb-head h3 { margin: 0; font-family: var(--font-code); font-size: 16px; }
+.eb-head .mini { margin-left: auto; }
+.eb-detail h4 { margin-top: 12px; }
+.eb-tips { margin: 0; padding-left: 18px; font-size: 14px; display: grid; gap: 4px; }
+.eb-pre { margin: 0; padding: 10px 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; font-family: var(--font-code); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow-y: auto; tab-size: 4; }
+.eb-pre.code { white-space: pre; overflow-x: auto; }

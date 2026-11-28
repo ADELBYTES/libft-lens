@@ -79,3 +79,14 @@ test("an empty file and a program that prints nothing are reported clearly", () 
 test("a case is shown as the command a student would type", () => {
   assert.equal(showCase("first_word", { argv: ["a b", "", "c"], catE: true }), `$> ./first_word "a b" "" c | cat -e`);
 });
+
+import { EXAM_TIPS } from "../src/exam02tips.js";
+import { guardReply } from "../src/coachcore.js";
+
+test("every Exam 02 exercise has 2 to 4 tips, and no tip contains code", () => {
+  assert.deepEqual(Object.keys(EXAM_TIPS).sort(), Object.keys(EXAM02).sort());
+  for (const [name, tips] of Object.entries(EXAM_TIPS)) {
+    assert.ok(tips.length >= 2 && tips.length <= 4, `${name}: ${tips.length} tips`);
+    for (const t of tips) assert.equal(guardReply(t), t, `${name}: "${t}" reads as code`);
+  }
+});

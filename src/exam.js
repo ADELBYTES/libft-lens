@@ -4,6 +4,7 @@
 // student's program with the reference, case by case (see grader.js).
 
 import { EXAM02, EXAM_LEVELS, shellWords } from "./exam02.js";
+import { EXAM_TIPS } from "./exam02tips.js";
 import { gradeJobs, gradeResult, expectedFile } from "./grader.js";
 import { assemble, compile } from "./program.js";
 import { fileCheck } from "./checks.js";
@@ -33,7 +34,7 @@ export function createExam(app, $) {
   let st = app.store.get("exam:state", null) || { mode: null };
   const save = () => app.store.set("exam:state", st);
   const history = [];
-  let hpos = 0, busy = false, compiled = null, ticker = null;
+  let hpos = 0, busy = false, compiled = null, ticker = null, askedSolution = null, browsing = null, shownCode = new Set();
 
   const print = (text, cls = "") => {
     const line = document.createElement("div");
@@ -183,6 +184,8 @@ export function createExam(app, $) {
     ["./a.out args | cat -e", "run it with arguments"],
     ["status", "level, subject, attempts and time left"],
     ["next / level N", "another subject / another level (practice)"],
+    ["tips", "hints for this subject (practice)"],
+    ["solution", "the reference solution, after asking twice (practice)"],
     ["lens args", "open your file in the visualizer (practice)"],
     ["finish", "end the exam or the practice"],
     ["clear", "clear the screen"],
@@ -208,6 +211,8 @@ export function createExam(app, $) {
       case "cat": if (/subject/.test(rest.join(" "))) showSubjectOr(); else if (st.name && rest[0] && rest[0].endsWith(".c")) print(app.code() || "(empty file)", "prog"); else print(`cat: ${rest[0] || ""}: No such file or directory`, "bad"); return;
       case "grademe": case "test": await grademe(); return;
       case "status": status(); return;
+      case "tips": tips(); return;
+      case "solution": solution(); return;
       case "next":
         if (st.mode !== "practice") { print(st.mode === "exam" ? "In the real exam you keep your subject until it passes." : "Choose a mode first: type 1 or 2.", "muted"); return; }
         setSubject(st.level, pick(EXAM_LEVELS[st.level - 1], st.name)); return;
@@ -229,6 +234,72 @@ export function createExam(app, $) {
       default: print(`${cmd}: command not found. Type help.`, "bad");
     }
   }
+
+  function tips() {
+    if (!st.name) { print("No subject yet: type 1 or 2.", "muted"); return; }
+    if (st.mode === "exam") { print("No tips during the real exam.", "muted"); return; }
+    print(`Tips for ${st.name}:`, "head");
+    for (const t of EXAM_TIPS[st.name] || []) print(`• ${t}`);
+  }
+
+  // the full reference only after asking twice, and never in the real exam
+  function solution() {
+    if (!st.name) { print("No subject yet: type 1 or 2.", "muted"); return; }
+    if (st.mode === "exam") { print("No solutions during the real exam.", "muted"); return; }
+    if (askedSolution !== st.name) {
+      askedSolution = st.name;
+      print("This shows a complete reference solution. Try grademe and tips first: you learn more from your own attempt.", "warn");
+      print("Type solution again to see it.", "muted");
+      return;
+    }
+    print(`Reference solution for ${expectedFile(st.name)} (by alexhiguera, MIT licence):`, "head");
+    print(EXAM02[st.name].solution.replace(/\n$/, ""), "prog");
+  }
+
+  // the Subjects tab: every exercise by level, with its subject, tips and reference
+  function showBrowse(on) {
+    $("exTabTerm").setAttribute("aria-selected", !on);
+    $("exTabBrowse").setAttribute("aria-selected", on);
+    $("term").hidden = on;
+    $("examBrowse").hidden = !on;
+    if (on) renderBrowse();
+    else if (matchMedia("(pointer: fine)").matches) input.focus();
+  }
+
+  function renderBrowse() {
+    const box = $("examBrowse");
+    if (st.mode === "exam") { box.innerHTML = `<p class="muted pad">The subjects and their solutions stay closed during the real exam. Type finish in the terminal to end it.</p>`; return; }
+    const name = browsing || st.name || EXAM_LEVELS[0][0];
+    const e = EXAM02[name];
+    const list = EXAM_LEVELS.map((names, k) => `<div class="eb-level"><h3>Level ${k + 1}</h3><div class="eb-names">${names.map((n) => `<button class="chip-btn${n === name ? " on" : ""}" data-browse="${n}">${n}</button>`).join("")}</div></div>`).join("");
+    const shown = shownCode.has(name);
+    box.innerHTML = `<div class="eb-list">${list}</div>
+      <div class="eb-detail">
+        <div class="eb-head"><h3>${esc(name)}</h3><span class="muted">level ${e.level} · ${e.kind} · ${esc(expectedFile(name))}</span><button class="mini solid" data-practise="${name}">Practise this one</button></div>
+        <h4>Tips</h4><ul class="eb-tips">${(EXAM_TIPS[name] || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+        <h4>Subject</h4><pre class="eb-pre">${esc(e.subject)}</pre>
+        <h4>Reference solution</h4>
+        ${shown ? `<pre class="eb-pre code">${esc(e.solution)}</pre><p class="muted small">By alexhiguera, from <a href="https://github.com/alexhiguera/Exam_Rank_02_42_School" rel="noopener">Exam_Rank_02_42_School</a> (MIT).</p>` : `<p class="muted small">Try it yourself first: grade it, read the tips, then compare.</p><button class="mini" data-reveal-sol="${name}">Show the reference solution</button>`}
+      </div>`;
+  }
+
+  $("exTabTerm").addEventListener("click", () => showBrowse(false));
+  $("exTabBrowse").addEventListener("click", () => showBrowse(true));
+  $("examBrowse").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-browse]");
+    if (b) { browsing = b.dataset.browse; renderBrowse(); return; }
+    const r = ev.target.closest("[data-reveal-sol]");
+    if (r) { shownCode.add(r.dataset.revealSol); renderBrowse(); return; }
+    const p = ev.target.closest("[data-practise]");
+    if (p) {
+      const n = p.dataset.practise;
+      if (st.mode === "exam") return;
+      if (st.mode !== "practice") st = { mode: "practice", level: EXAM02[n].level, name: null, started: Date.now(), passed: [], attempts: {} };
+      showBrowse(false);
+      print(`Practising ${n}.`, "ok");
+      setSubject(EXAM02[n].level, n);
+    }
+  });
 
   function showSubjectOr() { if (st.name) showSubject(); else print("No subject yet: type 1 or 2.", "muted"); }
   function status() {
