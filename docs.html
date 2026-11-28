@@ -170,14 +170,15 @@
         <dt><code>status</code>, <code>finish</code>, <code>help</code></dt><dd>Where you are and how much time is left, end the session, and the list of commands.</dd>
         <dt><code>lens args</code></dt><dd>Practice only: opens your file in Free code with those arguments, so you can step through it in the visualizer.</dd>
         <dt><code>tips</code> and <code>solution</code></dt><dd>Practice only: hints for the current subject, and its complete reference solution (type it twice: try on your own first).</dd>
-        <dt>The Subjects tab</dt><dd>All 56 subjects by level, each with its tips, its subject text, a button that shows the reference <code>.c</code> file, and <b>Practise this one</b>. Closed during a real exam.</dd>
+        <dt>The Subjects tab</dt><dd>A file selector shaped like alexhiguera's repository: <code>Level_1/</code> to <code>Level_4/</code>, a folder per exercise, and its files: the reference <code>.c</code>, any given <code>.h</code>, <code>README.md</code> (the subject) and <code>spanish.md</code> (the subject in Spanish). Our tips and <b>Practise this one</b> sit above the file you open. Closed during a real exam.</dd>
       </dl>
       <p class="note-box">Subjects and reference solutions come from <a href="https://github.com/alexhiguera/Exam_Rank_02_42_School" rel="noopener">alexhiguera/Exam_Rank_02_42_School</a> (MIT). The exam flow follows <a href="https://github.com/terminal-42s/42_examshell" rel="noopener">terminal-42s/42_examshell</a>. The real exam may differ: practise here, but know the real rules for your campus.</p>
     </section>
 
     <section id="folder">
-      <h2>Load your project</h2>
-      <p><b>Load a project folder</b>, beside the search box, takes the folder of your libft, ft_printf or get_next_line, tells which project it is from its header, and matches your files to the exercises by name (<code>ft_split.c</code>, <code>libft.h</code>, <code>Makefile</code>…). Files that are not exercises here, such as a <code>main.c</code>, are listed and left out. Before anything changes, you see which saved code would be replaced. After importing, every test runs at once and a report lists each file, with its failing tests one click away. <b>Undo the import</b> puts your previous code back. Your files are read by the browser and never leave your computer.</p>
+      <h2>Run the tester, or load your project</h2>
+      <p><b>Run the tester</b>, beside the search box, runs every test of the current project on the code you saved here, file by file, the way community testers do: one line per file, every check numbered and marked <code>OK</code> or <code>KO</code>. <code>MOK</code>/<code>MKO</code> say whether <code>malloc</code> was asked for exactly the right size; <code>LEAKS.KO</code>, <code>CRASH</code> and <code>TIMEOUT</code> say what went wrong; <code>RULES.KO</code> means the tests pass but <code>cc -Wall -Wextra -Werror</code> or the subject would refuse the file. Click a mark for its message, and the file name to open it.</p>
+      <p><b>Load a project folder</b>, beside the search box, takes the folder of your libft, ft_printf or get_next_line, tells which project it is from its header, and matches your files to the exercises by name (<code>ft_split.c</code>, <code>libft.h</code>, <code>Makefile</code>…). Files that are not exercises here, such as a <code>main.c</code>, are listed and left out. Before anything changes, you see which saved code would be replaced. After importing, the tester runs on the imported files. <b>Undo the import</b> puts your previous code back. Your files are read by the browser and never leave your computer.</p>
     </section>
 
     <section id="pushswap">

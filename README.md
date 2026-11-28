@@ -75,7 +75,7 @@ A few tips that make it stick:
 
 - **Try before you reveal.** Ask "Stuck?" for a question first. Reveal a step's explanation next, then the blanks. Use the full code only as a last resort.
 - **Redo the ones you revealed.** Exercises where you showed the code get a ring on the rail. Write them again from scratch a day later.
-- **Test your whole project.** **Load a project folder** (beside the search box) takes your libft, ft_printf or get_next_line folder, tests every file at once in your browser, and lists what fails. You can undo it.
+- **Test your whole project.** **Run the tester** goes through every file of the project and prints one line per file with numbered checks, OK or KO (MOK/MKO for exact malloc sizes), like the community testers. **Load a project folder** does the same on your own libft, ft_printf or get_next_line folder, in your browser, and can be undone.
 - **Confirm for real.** Before you submit, compile with `cc -Wall -Wextra -Werror` and run `norminette`. This tool is strong evidence, not a guarantee.
 
 ## What you can practise
@@ -105,7 +105,7 @@ Run libft Lens locally with a model from [Ollama](https://ollama.com) (`ollama p
 
 The **Exam 02** tab works like an exam shell: a terminal beside the editor, with the 56 Exam Rank 02 subjects in four levels.
 
-- **Practice:** choose a level and get a random subject. Type `next` for another one, `tips` for hints, or `lens` to open your file in the visualizer. The **Subjects** tab lists all 56 with their tips and, behind a button, the reference `.c` file.
+- **Practice:** choose a level and get a random subject. Type `next` for another one, `tips` for hints, or `lens` to open your file in the visualizer. The **Subjects** tab is a file selector shaped like alexhiguera's repository (`Level_1/first_word/first_word.c`, `README.md`, `spanish.md`), with our tips above each file.
 - **Real exam:** levels 1 to 4 in a row against a 3-hour clock, with no visualizer.
 - **Commands:** `subject`, `grademe`, `cc -Wall -Wextra -Werror file.c`, `./a.out "some args" | cat -e`, `status`, `finish` and `help`.
 
@@ -131,7 +131,7 @@ The **Exam 02** tab works like an exam shell: a terminal beside the editor, with
 
 - **A C interpreter written from scratch** in plain JavaScript (lexer, preprocessor, parser and tracing interpreter, about 2,000 lines). It models a 64-bit process byte by byte, which is what lets it catch memory bugs at the exact line and draw every step.
 - **No dependencies and no build step.** About 7,900 lines of hand-written HTML, CSS and JavaScript, served as static files.
-- **Content checked by its own tests.** 179 automated tests. All 56 Exam 02 references pass their own grading. For all 56 project exercises (C files, headers and Makefiles) they prove that the reference solution passes every test, compiles cleanly, follows the Norm and the subject's rules, and does not leak when `malloc` fails, and that every starter fails until the student writes code.
+- **Content checked by its own tests.** 183 automated tests. All 56 Exam 02 references pass their own grading. For all 56 project exercises (C files, headers and Makefiles) they prove that the reference solution passes every test, compiles cleanly, follows the Norm and the subject's rules, and does not leak when `malloc` fails, and that every starter fails until the student writes code.
 - **A small `make` of its own.** Makefiles are read and run against an in-memory file list (variables, pattern rules, `$@ $< $^`, `.PHONY`), which is how relinking and `clean`/`fclean` are checked without a shell.
 - **Responsive under load.** Student code runs in a Web Worker with step, output and allocation limits and a watchdog, so an infinite loop never freezes the page.
 - **Animation without a framework.** Memory changes animate with a measure-then-animate (FLIP) approach on stable keys; pointer arrows interpolate between old and new targets.
