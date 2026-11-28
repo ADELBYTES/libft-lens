@@ -1186,7 +1186,7 @@ function renderTests() {
   $("testsHint").textContent = S.stale ? "outdated: runs again when you pause" : res ? `${tests.filter((t, k) => !t.bonus && res[k] && res[k].ok).length} of ${mand} pass` : S.live && S.live.error ? "fix the syntax error to run them" : "";
   let h = '<div class="tchips">' + tests.map((t, k) => {
     const r = res && res[k];
-    return `<button class="tchip${t.bonus ? " bonus" : ""}" data-test="${k}" aria-pressed="${k === sel}"><span class="r ${r ? (r.ok ? "ok" : "bad") : "idle"}">${r ? (r.ok ? "✓" : "✗") : "·"}</span>${esc(t.name.replace(/^bonus: /, ""))}${t.bonus ? '<span class="bonus-tag">bonus</span>' : ""}</button>`;
+    return `<button class="tchip${t.bonus ? " bonus" : ""}" data-test="${k}" aria-pressed="${k === sel}"><span class="r ${r ? (r.ok ? "ok" : "bad") : "idle"}">${r ? (r.ok ? "✓" : "✗") : "·"}</span>${esc(t.name.replace(/^bonus: /, ""))}${t.bonus ? '<span class="bonus-tag">bonus</span>' : ""}${t.group === "tester" ? '<span class="bonus-tag tester" title="A check in the spirit of the community testers (Tripouille and others)">tester</span>' : ""}</button>`;
   }).join("") + "</div>";
   const r = res && res[sel];
   if (!res && S.live && S.live.error && !isStatic()) h += `<div class="tdetail"><p class="headline bad">Your code does not compile (line ${S.live.error.line}), so no test can run.</p></div>`;

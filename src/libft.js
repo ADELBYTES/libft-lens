@@ -3,6 +3,7 @@
 // helpers built into the interpreter. Hints never contain C.
 
 import { CATALOG_MORE, TESTS_MORE } from "./packs.js";
+import { TESTER_EXTRA } from "./testerchecks.js";
 
 export const LIST_PRELUDE = "typedef struct s_list { void *content; struct s_list *next; } t_list;\n";
 
@@ -239,3 +240,5 @@ TESTS.ft_lstmap.push(T("cleans up when a node cannot be made", `t_list\ta;\nt_li
   "static void\t*dup_upper(void *p)\n{\n\tchar\t*s;\n\n\ts = strdup(p);\n\ts[0] = s[0] - 32;\n\treturn (s);\n}\n\nstatic void\tfree_content(void *p)\n{\n\tfree(p);\n}"));
 
 Object.assign(TESTS, TESTS_MORE);
+// checks in the spirit of the community testers, tagged "tester" in the Tests pane
+for (const [name, tests] of Object.entries(TESTER_EXTRA)) TESTS[name].push(...tests);

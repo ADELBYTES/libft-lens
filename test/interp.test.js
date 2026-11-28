@@ -189,3 +189,14 @@ test("compound literals and backslash line continuations, as in flood_fill", () 
   const src = "typedef struct s_p\n{\n\tint\tx;\n\tint\ty;\n}\tt_p;\n\nint\tf(t_p p)\n{\n\treturn (p.x * 10 + \\\n\t\tp.y);\n}\n\nint\tmain(void)\n{\n\tint\ts;\n\tint\ti;\n\n\ts = 0;\n\ti = 0;\n\twhile (i < 2)\n\t{\n\t\ts += f((t_p){i + 5, 6});\n\t\ti++;\n\t}\n\treturn (s);\n}\n";
   assert.equal(run(parse(src)).exitCode, 56 + 66);
 });
+
+test("__expect_alloc checks that a pointer is a malloc block of exactly that size", () => {
+  const r = exec(`int main(void) {
+    char *a = malloc(4); char *b = malloc(10); char *n = 0;
+    __expect_alloc(a, 4, "a"); __expect_alloc(b, 4, "b"); __expect_alloc(b + 1, 9, "inside b"); __expect_alloc(n, 1, "null");
+    free(a); free(b); return 0; }`);
+  assert.deepEqual(r.expects.map((x) => x.ok), [true, false, false, false]);
+  assert.match(r.expects[1].msg, /b: malloc'd 10 bytes, expected exactly 4/);
+  assert.match(r.expects[2].msg, /not the start of a malloc block/);
+  assert.match(r.expects[3].msg, /null: got NULL/);
+});

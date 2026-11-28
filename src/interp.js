@@ -382,6 +382,17 @@ function makeBuiltins(I) {
       I.outLen = 0; I.stdout = "";
       return intv(ok ? 1 : 0);
     }),
+    // the exact size malloc was asked for, as the moulinette and community testers check
+    __expect_alloc: B(T.int, [P.v, T.ulong, P.cc], ([p, size, what]) => {
+      const label = I.cs(what.v), want = Number(size.v);
+      const b = p.v ? I.mem.find(p.v) : null;
+      let msg = null;
+      if (!p.v) msg = `${label}: got NULL, expected a block of ${want} bytes`;
+      else if (!b || b.kind !== "heap" || !b.alive || b.addr !== p.v) msg = `${label}: not the start of a malloc block`;
+      else if (b.size !== want) msg = `${label}: malloc'd ${b.size} bytes, expected exactly ${want}`;
+      I.expect(!msg, msg || `${label}: ${want} bytes, exactly`);
+      return intv(msg ? 0 : 1);
+    }),
     __expect_ptr: B(T.int, [P.v, P.v, P.cc], ([a, b, what]) => {
       const ok = a.v === b.v;
       const d = (v) => (v === 0 ? "NULL" : I.ptrDesc(v));
