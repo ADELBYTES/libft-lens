@@ -12,6 +12,7 @@ import { createExam } from "./exam.js";
 import { createCoach } from "./coach.js";
 import { createPushSwap } from "./pushswap.js";
 import { planImport, wanted, MAX_FILE } from "./importer.js";
+import { marks, fileVerdict } from "./tester.js";
 import { shellWords } from "./exam02.js";
 import { assemble, compile, labelsOf, testLine } from "./program.js";
 import { summarize } from "./worker.js";
@@ -1468,22 +1469,8 @@ $("restore").onclick = () => {
 
 /* ---------------- loading a whole project folder ---------------- */
 
-// Each file is tested on its own, like the exercises: with the built-in
-// versions of the functions it calls, and your header once it passes.
-function projectJobs(plan) {
-  const byId = new Map(plan.matches.map((m) => [m.id, m]));
-  const stat = {};
-  for (const m of plan.matches) if (kindOf(m.id) !== "c") stat[m.id] = testsOf(m.id).map((t) => t.run(m.code));
-  const header = (h) => (byId.has(h) && mandatoryOk(h, stat[h]) ? byId.get(h).code : refOf(h).full);
-  const builtin = (owner) => (fn) => { const ex = exOfFn(fn); return !ex || ex === owner || !linkable(fn, packOf(owner)) ? null : { code: refOf(ex).full, from: "built-in", unit: ex }; };
-  const jobs = [];
-  for (const m of plan.matches) {
-    if (kindOf(m.id) !== "c" || m.code.length > MAX_CODE) continue;
-    const files = filesFor(m.id, header);
-    testsOf(m.id).forEach((t, k) => jobs.push({ id: m.id, k, files, a: assemble({ code: m.code, harness: t, library: builtin(m.id), files }) }));
-  }
-  return { stat, jobs };
-}
+// the built-in versions of the functions a file calls, so each file is judged on its own
+const builtinLib = (owner) => (fn) => { const ex = exOfFn(fn); return !ex || ex === owner || !linkable(fn, packOf(owner)) ? null : { code: refOf(ex).full, from: "built-in", unit: ex }; };
 
 function runJobsInWorker(assembled, ms) {
   return new Promise((resolve) => {
@@ -1519,39 +1506,78 @@ function showImportPlan(plan) {
     <details><summary>Files to import</summary><ul class="dlg-list">${plan.matches.map((m) => `<li><code>${esc(m.path)}</code>${mine(m) ? ' <span class="warn">replaces your saved code</span>' : ""}</li>`).join("")}</ul></details>
     ${plan.missing.length ? `<p class="muted small">Not in the folder: ${plan.missing.map(esc).join(", ")}.</p>` : ""}
     ${plan.ignored.length ? `<details><summary>${plan.ignored.length} file${plan.ignored.length === 1 ? "" : "s"} left out</summary><ul class="dlg-list">${plan.ignored.map((x) => `<li><code>${esc(x.path)}</code> <span class="muted">${esc(x.why)}</span></li>`).join("")}</ul></details>` : ""}
-    <div class="dlg-acts"><button class="btn" data-dlg="import">Import and run every test</button><button class="btn ghost" data-dlg="close">Cancel</button></div>`;
+    <div class="dlg-acts"><button class="btn" data-dlg="import">Import and run the tester</button><button class="btn ghost" data-dlg="close">Cancel</button></div>`;
   d.showModal();
 }
 
-async function doImport() {
-  const plan = S.importPlan, d = dlg();
-  const backup = {};
+function doImport() {
+  const plan = S.importPlan;
+  const backup = {}, byId = new Map(plan.matches.map((m) => [m.id, m]));
   for (const m of plan.matches) { backup[m.id] = store.get("code:" + m.id, null); store.set("code:" + m.id, m.code); }
   store.set("import:backup", backup);
-  d.innerHTML = `<h2>Running every test…</h2><p class="muted">Your ${plan.matches.length} files run here, in your browser.</p>`;
-  const { stat, jobs } = projectJobs(plan);
-  const results = jobs.length ? await runJobsInWorker(jobs.map((j) => j.a), 90000) : [];
-  const res = {};
-  for (const [id, r] of Object.entries(stat)) res[id] = r;
-  if (results) jobs.forEach((j, k) => { (res[j.id] = res[j.id] || [])[j.k] = results[k]; });
-  const rows = plan.matches.map((m) => {
-    const tests = testsOf(m.id), r = res[m.id] || [];
-    const mand = tests.map((t, k) => [t, r[k]]).filter(([t]) => !t.bonus);
-    const pass = mand.filter(([, x]) => x && x.ok).length;
-    const blockers = kindOf(m.id) === "c" && results ? blockersFor(m.id, m.code, r, jobs.find((j) => j.id === m.id)?.files) : [];
-    return { m, tests, r, pass, total: mand.length, done: pass === mand.length && !blockers.length, blockers };
-  });
-  const complete = rows.filter((x) => x.done).length;
-  d.innerHTML = `<h2>${esc(PACKS[plan.pack].title)}: ${complete} of ${rows.length} files complete</h2>
-    ${results ? "" : `<p class="bad">The tests stopped before the end (a file may loop forever). The files are imported; open them to run their tests one by one.</p>`}
-    <p class="muted small">Each file is tested on its own, with the built-in versions of the functions it calls. Tests tagged tester check what community testers check, such as exact malloc sizes.</p>
-    <div class="report">${rows.map((x) => {
-      const failing = x.tests.map((t, k) => [t, x.r[k], k]).filter(([t, rr]) => !t.bonus && !(rr && rr.ok));
-      return `<div class="rep-row${x.done ? " ok" : ""}"><button class="link" data-repopen="${esc(x.m.id)}" data-reptest="${failing.length ? failing[0][2] : 0}">${esc(x.m.file)}</button><span class="rep-n">${x.pass}/${x.total}</span><span class="rep-why">${x.done ? "✓ complete" : [...failing.slice(0, 3).map(([t]) => `<span class="chip bad">${esc(t.name)}</span>`), ...(failing.length > 3 ? [`<span class="muted">+${failing.length - 3} more</span>`] : []), ...x.blockers.slice(0, 2).map((b) => `<span class="chip warn">${esc(b)}</span>`)].join(" ")}</span></div>`;
-    }).join("")}</div>
-    <div class="dlg-acts"><button class="btn" data-dlg="close">Close</button><button class="btn ghost" data-dlg="undo">Undo the import</button></div>`;
   verifyProgress();
   if (S.mode === "ex" && backup[S.exId] !== undefined) openExercise(S.exId);
+  runTester(plan.pack, (id) => (byId.has(id) ? byId.get(id).code : undefined), { undo: true });
+}
+
+/* ---------------- the tester: a whole project, OK/KO ---------------- */
+
+// Runs every file of a project one after the other and prints one line per
+// file, like a community tester: numbered checks, OK or KO, as they finish.
+// codeOf(id): the code to test, null if not written, undefined if not in the folder.
+async function runTester(pack, codeOf, { undo = false } = {}) {
+  const d = dlg(), run = (S.testerRun = (S.testerRun || 0) + 1);
+  S.testerMarks = {};
+  d.innerHTML = `<div class="tester">
+    <div class="tester-h"><b>${esc(PACKS[pack].title)} tester</b><span>your code, run here in your browser</span><button class="btn ghost" data-dlg="stop" id="testerStop">Stop</button></div>
+    <div class="tester-out" id="testerOut" aria-live="polite"></div>
+    <p class="muted small">MOK/MKO: malloc asked for the exact size or not. Click a mark for its message. Each file is tested on its own, with the built-in versions of the functions it calls.</p>
+    <div class="dlg-acts" id="testerActs"><button class="btn ghost" data-dlg="close">Close</button>${undo ? '<button class="btn ghost" data-dlg="undo">Undo the import</button>' : ""}</div></div>`;
+  if (!d.open) d.showModal();
+  const out = $("testerOut"), headerOk = {};
+  const header = (h) => { const c = codeOf(h); return c != null && headerOk[h] ? c : refOf(h).full; };
+  let ok = 0, ko = 0, skipped = 0;
+  for (const id of PACKS[pack].order) {
+    if (S.testerRun !== run) return;
+    const line = document.createElement("div");
+    line.className = "t-line";
+    line.innerHTML = `<button class="t-name" data-topen="${esc(id)}">${esc(fileOf(id))}</button><span class="t-marks"><span class="t-wait">running…</span></span>`;
+    out.appendChild(line);
+    out.scrollTop = out.scrollHeight;
+    const code = codeOf(id), tests = testsOf(id);
+    if (code == null || code === refOf(id).starter) {
+      line.querySelector(".t-marks").innerHTML = `<span class="t-wait">${code === undefined ? "not in the folder" : "not written yet"}</span>`;
+      skipped++;
+      continue;
+    }
+    let results, files;
+    if (kindOf(id) !== "c") {
+      results = tests.map((t) => t.run(code));
+      if (kindOf(id) === "header") headerOk[id] = mandatoryOk(id, results);
+    } else {
+      files = filesFor(id, header);
+      results = (await runJobsInWorker(tests.map((t) => assemble({ code, harness: t, library: builtinLib(id), files })), 20000)) || tests.map(() => null);
+    }
+    if (S.testerRun !== run) return;
+    const m = marks(tests, results);
+    // what the moulinette's compilation and the subject would refuse, after the checks
+    const rules = kindOf(id) === "c" && results.every(Boolean) ? blockersFor(id, code, results, files) : [];
+    if (rules.length) m.push({ n: m.length + 1, label: "RULES.KO", ok: false, msg: rules.join("; "), test: 0 });
+    S.testerMarks[id] = m;
+    const verdict = fileVerdict(tests, m);
+    if (verdict === "OK") ok++; else ko++;
+    line.classList.add(verdict === "OK" ? "ok" : "ko");
+    line.querySelector(".t-marks").innerHTML = m.map((x) => `<button class="t-mark ${x.ok ? "ok" : "ko"}${x.bonus ? " bonus" : ""}" data-tmark="${esc(id)}:${x.n}" title="${esc(x.msg)}">${x.n}.${x.label}</button>`).join("");
+  }
+  if (S.testerRun !== run) return;
+  S.testerRun++;
+  $("testerStop").remove();
+  const sum = document.createElement("div");
+  sum.className = "t-sum " + (ko ? "ko" : "ok");
+  sum.textContent = `${ok} of ${ok + ko} files OK${skipped ? `, ${skipped} not tested` : ""}.`;
+  out.appendChild(sum);
+  out.scrollTop = out.scrollHeight;
+  $("testerActs").insertAdjacentHTML("afterbegin", `<button class="btn" data-dlg="again" data-pack="${esc(pack)}">Run again</button>`);
 }
 
 function undoImport() {
@@ -1563,11 +1589,32 @@ function undoImport() {
   if (S.mode === "ex") openExercise(S.exId);
 }
 
+const savedCode = (id) => store.get("code:" + id, null);
+$("testerBtn").addEventListener("click", () => runTester(packOf(S.exId), savedCode));
+$("importDlg").addEventListener("close", () => { S.testerRun = (S.testerRun || 0) + 1; });
 $("importDlg").addEventListener("click", (e) => {
+  e.stopPropagation(); // its buttons carry data-pack and data-ex-like attributes of their own
   const b = e.target.closest("[data-dlg]");
-  if (b) { if (b.dataset.dlg === "close") dlg().close(); else if (b.dataset.dlg === "import") doImport(); else if (b.dataset.dlg === "undo") undoImport(); return; }
-  const o = e.target.closest("[data-repopen]");
-  if (o) { dlg().close(); S.selTest[o.dataset.repopen] = +o.dataset.reptest; openExercise(o.dataset.repopen); }
+  if (b) {
+    const what = b.dataset.dlg;
+    if (what === "close") dlg().close();
+    else if (what === "import") doImport();
+    else if (what === "undo") undoImport();
+    else if (what === "stop") { S.testerRun++; b.remove(); }
+    else if (what === "again") runTester(b.dataset.pack, savedCode);
+    return;
+  }
+  const mk = e.target.closest("[data-tmark]");
+  if (mk) {
+    const [id, n] = mk.dataset.tmark.split(/:(?=\d+$)/);
+    const x = (S.testerMarks[id] || []).find((y) => y.n === +n);
+    const line = mk.closest(".t-line");
+    line.querySelector(".t-detail")?.remove();
+    if (x) line.insertAdjacentHTML("beforeend", `<div class="t-detail ${x.ok ? "ok" : "ko"}"><b>${x.n}.${esc(x.label)}</b> ${esc(x.msg || "")} <button class="link" data-topen="${esc(id)}" data-ttest="${x.test}">Open this test</button></div>`);
+    return;
+  }
+  const o = e.target.closest("[data-topen]");
+  if (o) { dlg().close(); if (o.dataset.ttest) S.selTest[o.dataset.topen] = +o.dataset.ttest; openExercise(o.dataset.topen); }
 });
 
 /* ---------------- progress you cannot fake ---------------- */

@@ -390,7 +390,7 @@ function makeBuiltins(I) {
       if (!p.v) msg = `${label}: got NULL, expected a block of ${want} bytes`;
       else if (!b || b.kind !== "heap" || !b.alive || b.addr !== p.v) msg = `${label}: not the start of a malloc block`;
       else if (b.size !== want) msg = `${label}: malloc'd ${b.size} bytes, expected exactly ${want}`;
-      I.expect(!msg, msg || `${label}: ${want} bytes, exactly`);
+      I.expect(!msg, msg || `${label}: ${want} bytes, exactly`, { alloc: true });
       return intv(msg ? 0 : 1);
     }),
     __expect_ptr: B(T.int, [P.v, P.v, P.cc], ([a, b, what]) => {
@@ -482,7 +482,7 @@ class Interp {
     this.failHit = true;
     return true;
   }
-  expect(ok, msg) { this.expects.push({ ok, msg, line: this.line }); this.record({ k: "expect", ok, msg }); }
+  expect(ok, msg, extra = {}) { this.expects.push({ ok, msg, line: this.line, ...extra }); this.record({ k: "expect", ok, msg }); }
   bytesAt(addr) { // bytes of a C string, for test helpers
     const out = [];
     for (let k = 0; addr && k < 65536; k++) { const c = this.mem.bytes[addr + k]; if (!c) break; out.push(c); }

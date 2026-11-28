@@ -22,6 +22,9 @@ export function summarize(r) {
     error: r.error ? r.error.msg : null,
     failed: r.expects.filter((x) => !x.ok).map((x) => x.msg),
     warns: [...new Set(r.warnings.filter((x) => !x.cc).map((x) => x.msg))],
+    // every check in order, for the tester view's numbered OK/KO marks
+    checks: r.expects.map((x) => ({ ok: x.ok, msg: x.msg, alloc: !!x.alloc })),
+    leaked: !r.error && r.leaks.length > 0,
     // what the program printed, for graders that compare output (Exam 02)
     out: r.stdout.length > 8192 ? r.stdout.slice(0, 8192) : r.stdout,
   };

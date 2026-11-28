@@ -569,3 +569,22 @@ body[data-mode="ps"] main.grid, body[data-mode="ps"] .mviews, body[data-mode="ps
 .rep-n { font-variant-numeric: tabular-nums; color: var(--muted); }
 .rep-why { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 @media (max-width: 600px) { .rep-row { grid-template-columns: 1fr 44px; } .rep-why { grid-column: 1 / -1; } }
+
+/* the tester: one line per file, numbered OK/KO marks, like a terminal */
+.tester-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 10px; }
+.tester-h b { font-size: 17px; } .tester-h span { color: var(--muted); font-size: 13px; } .tester-h .btn { margin-left: auto; }
+.tester-out { background: #0d1117; color: #d7dde8; border-radius: 10px; padding: 12px 14px; font-family: var(--font-code); font-size: 12.5px; line-height: 1.6; max-height: 58vh; overflow-y: auto; }
+.t-line { display: grid; grid-template-columns: minmax(130px, 190px) 1fr; gap: 4px 10px; padding: 3px 0; border-bottom: 1px solid #161b22; }
+.t-name { all: unset; cursor: pointer; color: #79c0ff; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-name:hover, .t-name:focus-visible { text-decoration: underline; }
+.t-line.ko .t-name { color: #ff7b72; }
+.t-marks { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+.t-mark { all: unset; cursor: pointer; font-weight: 600; }
+.t-mark.ok { color: #7ee787; } .t-mark.ko { color: #ff7b72; } .t-mark.bonus { opacity: .6; }
+.t-mark:focus-visible { outline: 1px solid #79c0ff; outline-offset: 1px; }
+.t-wait { color: #8b949e; }
+.t-detail { grid-column: 1 / -1; margin: 2px 0 4px; padding: 6px 8px; border-radius: 6px; background: #161b22; color: #e6edf3; font-family: var(--font-ui); font-size: 13px; }
+.t-detail.ko { border-left: 3px solid #ff7b72; } .t-detail.ok { border-left: 3px solid #7ee787; }
+.t-detail .link { color: #79c0ff; margin-left: 6px; }
+.t-sum { margin-top: 10px; font-weight: 700; } .t-sum.ok { color: #7ee787; } .t-sum.ko { color: #ff7b72; }
+@media (max-width: 600px) { .t-line { grid-template-columns: 1fr; } }
