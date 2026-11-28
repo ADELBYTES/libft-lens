@@ -27,6 +27,8 @@ export function createCoach(app, $) {
   const model = () => { const saved = app.store.get("coach:model", null); return models.includes(saved) ? saved : models[0]; };
 
   async function connect() {
+    // the local server only listens on this computer: anywhere else there is no model to ask
+    if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) { state = "hosted"; render(); return; }
     state = "checking";
     render();
     try {
