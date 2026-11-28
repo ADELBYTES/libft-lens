@@ -129,8 +129,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .mem { position: relative; min-height: 120px; }
 .mem .empty { color: var(--muted); font-size: 14px; margin: 0; max-width: 52ch; }
 .sec { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 2px 0 8px; }
-.frames { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 30px; }
-.frame { border: 1px solid var(--line); border-radius: 8px; min-width: 0; flex: 1 1 210px; background: var(--panel); }
+/* two fixed columns: a frame never changes width when another one comes or goes.
+   Spacing is margins, not gaps, so a frame that leaves can fold its space away. */
+.frames { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 10px; margin-bottom: 20px; }
+.frame { border: 1px solid var(--line); border-radius: 8px; min-width: 0; flex: 0 0 calc(50% - 5px); margin-bottom: 10px; background: var(--panel); }
+.mem.narrow .frame { flex-basis: 100%; }
 .frame.top-f { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .frame-h { font-family: var(--font-code); font-size: 12px; font-weight: 600; padding: 5px 10px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 6px; }
 .frame-h span { color: var(--muted); font-weight: 400; font-family: var(--font-ui); }
@@ -147,7 +150,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .vv.null { color: var(--muted); }
 .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; }
 
-.blocks { display: grid; gap: 16px; }
+.blocks { display: flex; flex-direction: column; }
+.blocks > .block { margin-bottom: 16px; }
 .block-h { font-size: 13px; margin-bottom: 2px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .block-h b { font-family: var(--font-code); }
 .block-h span { color: var(--muted); font-size: 12px; }
@@ -302,8 +306,8 @@ code, .mono, .hl, #code, .gutter, .proto, .code-ro, .out, .step pre, .flow, .mem
 .curbar.glide { transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
 .hl { z-index: 1; } #code { z-index: 2; }
 .frames, .blocks, .block { position: relative; }
-.ghost-frame { position: absolute; pointer-events: none; z-index: 3; }
-.ghost-frame .frame { margin: 0; }
+/* something that just disappeared: a picture of it folds away in place */
+.leaving { overflow: hidden; pointer-events: none; }
 .fly { position: absolute; z-index: 4; pointer-events: none; display: grid; place-items: center; border: 1.5px solid var(--write); border-radius: 5px;
   background: var(--write-soft); color: var(--ink); font-family: var(--font-code); font-weight: 600; font-size: 14px; box-shadow: 0 4px 12px rgb(0 0 0 / .18); }
 .vv { transform-origin: 50% 50%; }

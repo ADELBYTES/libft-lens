@@ -538,7 +538,7 @@ function renderMemory(anim = false) {
   };
   const topFrame = s.frames[s.frames.length - 1];
 
-  const varRow = (v, key, sub = false, blockId = null) => {
+  const varRow = (v, key, sub = false, blockId = null, rowKey = null) => {
     let val;
     if (v.kind === "ptr") {
       val = `${dot(key, v.target)}${ptrText(v)}`;
@@ -556,7 +556,7 @@ function renderMemory(anim = false) {
     else val = v.init ? esc(v.kind === "char" ? `${v.num} '${v.text}'` : v.text) : '<span class="unk">?</span>';
     const changed = blockId != null && writtenBlocks.has(blockId);
     const nullCls = v.kind === "ptr" && v.target && v.target.null ? " null" : "";
-    let h = `<div class="var${sub ? " sub" : ""}"><span class="vn">${esc(v.name)}</span><span class="vt" title="${esc(v.type || "")}">${esc(v.type || "")}</span><span class="vv${changed ? " changed" : ""}${nullCls}" data-vkey="${esc(key)}" ${blockId != null ? `data-varblock="${blockId}"` : ""}>${val}</span></div>`;
+    let h = `<div class="var${sub ? " sub" : ""}"${rowKey ? ` data-key="${esc(rowKey)}"` : ""}><span class="vn">${esc(v.name)}</span><span class="vt" title="${esc(v.type || "")}">${esc(v.type || "")}</span><span class="vv${changed ? " changed" : ""}${nullCls}" data-vkey="${esc(key)}" ${blockId != null ? `data-varblock="${blockId}"` : ""}>${val}</span></div>`;
     if (v.kind === "struct") h += v.fields.map((f) => varRow({ ...f }, `${key}.${f.name}`, true)).join("");
     return h;
   };
@@ -567,13 +567,13 @@ function renderMemory(anim = false) {
     if (f.isStatic) {
       // static locals and globals: they stay here between calls
       h += `<div class="frame static-f" data-key="f0"><div class="frame-h">static memory<span>kept between calls</span></div>`;
-      h += f.vars.map((v) => varRow({ ...v, type: v.owner ? `${v.type} · ${v.owner}()` : v.type }, `0.${v.owner || "g"}.${v.name}`, false, v.block)).join("") + "</div>";
+      h += f.vars.map((v) => varRow({ ...v, type: v.owner ? `${v.type} · ${plainName(v.owner)}()` : v.type }, `0.${v.owner || "g"}.${v.name}`, false, v.block, `v0/${v.owner || "g"}.${v.name}`)).join("") + "</div>";
       return;
     }
     const linked = S.trace.program.items.some((it) => it.k === "func" && it.name === f.name && it.file === "lib");
     const state = top ? (s.kind === "error" ? "crashed here" : "running") : "waiting";
     h += `<div class="frame${top && s.frames.filter((x) => !x.isStatic).length > 1 ? " top-f" : ""}" data-key="f${f.id}"><div class="frame-h">${esc(plainName(f.name))}()<span>${linked ? "linked · " : ""}${state}</span></div>`;
-    h += f.vars.length ? f.vars.map((v) => varRow(v, `${f.id}.${v.name}`, false, v.block)).join("") : '<div class="none">no variables yet</div>';
+    h += f.vars.length ? f.vars.map((v) => varRow(v, `${f.id}.${v.name}`, false, v.block, `v${f.id}/${v.name}`)).join("") : '<div class="none">no variables yet</div>';
     h += "</div>";
   });
   h += "</div>";
@@ -633,17 +633,22 @@ function renderMemory(anim = false) {
     if (pastEndTargets && !ghost.has(b.id)) cells += `<div class="cell pastend" data-cell="${b.id}:${b.count}"><span class="tag">${esc((cellMarks.get(b.id + ":" + b.count) || { tags: [] }).tags.join(" "))}</span><span class="box">end</span><span class="idx">${b.count}</span></div>`;
     blockHtml.push(`<div class="block${b.alive ? "" : " freed"}${b.lost ? " lost" : ""}${b.lost && s.kind === "end" ? " pulse" : ""}" data-key="b${b.id}" data-heap="${b.kind === "heap"}"><div class="block-h"><b>${esc(b.name || "block")}</b>${region}<span>${detail}</span></div><div class="cells-wrap"><div class="cells">${cells}</div></div></div>`);
   }
-  if (blockHtml.length) h += `<div class="sec">Arrays, strings and heap</div><div class="blocks">${blockHtml.join("")}</div>`;
+  h += `${blockHtml.length ? '<div class="sec">Arrays, strings and heap</div>' : ""}<div class="blocks">${blockHtml.join("")}</div>`;
   h += '<svg class="arrows" id="arrows" aria-hidden="true"></svg>';
   // measure the old layout before replacing it, so things can move from where they were
   const before = anim ? measure(mem) : null;
   mem.innerHTML = h;
   mem.classList.toggle("anim", !!anim);
+  mem.classList.toggle("narrow", mem.clientWidth < 460);
+  const leaving = before ? keepLeaving(mem, before) : [];
+  S.tracking = 0;
   S.arrowList = arrows;
   S.arrowBlocks = blocks;
   requestAnimationFrame(() => {
-    drawArrows(anim, before);
-    if (before) animateMemory(mem, before, s);
+    const from = drawArrows(anim, before);
+    if (!before) return;
+    animateMemory(mem, before, s, leaving);
+    trackArrows(dur() + 140, from || {});
   });
 }
 
@@ -651,62 +656,85 @@ function renderMemory(anim = false) {
 
 const dur = () => (S.timer ? 380 : 320);
 const EASE = "cubic-bezier(.2, .7, .2, 1)";
+const lerp = (x, y, t) => x + (y - x) * t;
 
+// Before a re-render: where every keyed element is, and the element itself.
+// The old elements are kept so the ones that disappear can fold away in place.
 function measure(mem) {
   const base = mem.getBoundingClientRect();
   const rel = (r) => ({ x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height });
-  const rects = new Map(), html = new Map(), freed = new Set(), vals = new Map(), cells = new Map();
+  const nodes = new Map(), vals = new Map();
   for (const el of mem.querySelectorAll("[data-key]")) {
-    rects.set(el.dataset.key, rel(el.getBoundingClientRect()));
-    if (el.dataset.key[0] === "f") html.set(el.dataset.key, el.outerHTML);
-    if (el.classList.contains("freed")) freed.add(el.dataset.key);
+    if (el.closest(".leaving")) continue;
+    const parent = el.parentElement.closest("[data-key]");
+    let prev = el.previousElementSibling;
+    while (prev && !prev.dataset.key) prev = prev.previousElementSibling;
+    const box = el.parentElement.closest(".frames, .blocks");
+    nodes.set(el.dataset.key, {
+      el, rect: rel(el.getBoundingClientRect()), freed: el.classList.contains("freed"),
+      parentKey: parent ? parent.dataset.key : null, prevKey: prev ? prev.dataset.key : null,
+      container: box ? (box.classList.contains("frames") ? ".frames" : ".blocks") : null,
+    });
   }
   for (const el of mem.querySelectorAll("[data-vkey]")) vals.set(el.dataset.vkey, el.textContent);
-  for (const el of mem.querySelectorAll("[data-cell]")) cells.set(el.dataset.cell, el.textContent);
-  return { rects, html, freed, vals, cells, geom: S.arrowGeom || {} };
+  return { nodes, vals, geom: S.arrowGeom || {} };
 }
 
-function animateMemory(mem, before, s) {
+// Frames, blocks and variables that are gone go back where they were, as
+// pictures, so the layout does not jump; animateMemory then folds them away.
+function keepLeaving(mem, before) {
+  const out = [];
+  const now = new Set([...mem.querySelectorAll("[data-key]")].map((e) => e.dataset.key));
+  for (const [key, info] of before.nodes) {
+    if (now.has(key) || (info.parentKey && !now.has(info.parentKey))) continue; // it leaves with its parent
+    const parent = info.parentKey ? mem.querySelector(`[data-key="${CSS.escape(info.parentKey)}"]`) : info.container && mem.querySelector(info.container);
+    if (!parent) continue;
+    const el = info.el;
+    for (const n of [el, ...el.querySelectorAll("*")]) for (const k of ["key", "vkey", "src", "cell", "varblock"]) delete n.dataset[k];
+    el.classList.add("leaving");
+    const prev = info.prevKey && parent.querySelector(`:scope > [data-key="${CSS.escape(info.prevKey)}"]`);
+    const head = parent.querySelector(":scope > .frame-h");
+    if (prev) prev.after(el); else if (head) head.after(el); else parent.prepend(el);
+    out.push({ el, h: info.rect.h });
+  }
+  return out;
+}
+
+function animateMemory(mem, before, s, leaving) {
   const base = mem.getBoundingClientRect();
   const D = dur();
-  const now = new Set();
+  // copies fly between cells measured where they end up, before anything moves
+  flyCopies(mem, s, D);
   for (const el of mem.querySelectorAll("[data-key]")) {
     const key = el.dataset.key;
-    now.add(key);
     const r = el.getBoundingClientRect();
-    const old = before.rects.get(key);
+    const old = before.nodes.get(key);
     if (old) {
-      // frames and blocks that shifted glide to their new place
-      const dx = old.x - (r.left - base.left), dy = old.y - (r.top - base.top);
+      // frames, blocks and variables that shifted glide to their new place
+      const dx = old.rect.x - (r.left - base.left), dy = old.rect.y - (r.top - base.top);
       if (Math.abs(dx) + Math.abs(dy) > 1) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: D, easing: EASE });
-      if (key[0] === "b" && el.classList.contains("freed") && !before.freed.has(key)) crumble(el, D);
-    } else if (key[0] === "f") {
-      el.animate([{ opacity: 0, transform: "translateY(-14px) scale(.96)" }, { opacity: 1, transform: "none" }], { duration: D, easing: EASE });
+      if (key[0] === "b" && el.classList.contains("freed") && !old.freed) crumble(el, D);
+    } else if (key[0] === "f" || key[0] === "v") {
+      el.animate([{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], { duration: D, easing: EASE });
     } else if (key[0] === "b" && el.dataset.heap === "true") {
       // a new malloc block grows in cell by cell
       el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: D / 2 });
       el.querySelectorAll(".cell, .scell").forEach((c, k) => c.animate([{ opacity: 0, transform: "scale(.5)" }, { opacity: 1, transform: "none" }], { duration: D, delay: Math.min(k, 16) * 30, easing: EASE, fill: "backwards" }));
     }
   }
-  // returned functions: their frame slides away from where it was
-  for (const [key, html] of before.html) {
-    if (now.has(key)) continue;
-    const old = before.rects.get(key);
-    const ghost = document.createElement("div");
-    ghost.className = "ghost-frame";
-    ghost.innerHTML = html;
-    // the ghost is only a picture: keep it out of the next measurement and arrow lookup
-    ghost.querySelectorAll("[data-key], [data-vkey], [data-src], [data-varblock]").forEach((n) => { delete n.dataset.key; delete n.dataset.vkey; delete n.dataset.src; delete n.dataset.varblock; });
-    Object.assign(ghost.style, { left: old.x + "px", top: old.y + "px", width: old.w + "px" });
-    mem.appendChild(ghost);
-    ghost.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-14px) scale(.96)" }], { duration: D, easing: EASE }).onfinish = () => ghost.remove();
+  // what is gone fades and folds its height (and margin) to nothing, so the rest closes up smoothly
+  for (const { el, h } of leaving) {
+    const cs = getComputedStyle(el);
+    el.animate([
+      { opacity: 1, height: h + "px", marginBottom: cs.marginBottom, paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom },
+      { opacity: 0, height: "0px", marginBottom: "0px", paddingTop: "0px", paddingBottom: "0px" },
+    ], { duration: D, easing: EASE, fill: "forwards" }).onfinish = () => el.remove();
   }
   // values that changed flip to the new one
   for (const el of mem.querySelectorAll("[data-vkey]")) {
     const old = before.vals.get(el.dataset.vkey);
     if (old != null && old !== el.textContent) el.animate([{ transform: "rotateX(90deg)", opacity: 0.2 }, { transform: "none", opacity: 1 }], { duration: D, easing: EASE });
   }
-  flyCopies(mem, s, D);
 }
 
 function crumble(el, D) {
@@ -752,58 +780,77 @@ function arrowPath(sx, sy, ex, ey, side) {
   return `M ${sx} ${sy} C ${out} ${sy}, ${out} ${ey}, ${ex} ${ey}`;
 }
 
+// where an arrow starts and ends right now: elements may be in the middle of moving
+function arrowGeom(a, mem, base) {
+  const from = mem.querySelector(`[data-src="${CSS.escape(a.key)}"]`);
+  if (!from) return null;
+  const b = S.arrowBlocks.get(a.target.block);
+  const to = b ? mem.querySelector(`[data-cell="${b.id}:${a.target.pastEnd ? b.count : Math.floor(a.target.off / b.elemSize)}"]`) : mem.querySelector(`[data-varblock="${a.target.block}"]`);
+  if (!to) return null;
+  const r1 = from.getBoundingClientRect(), r2 = to.getBoundingClientRect();
+  const sx = r1.left + r1.width / 2 - base.left, sy = r1.top + r1.height / 2 - base.top;
+  // below the source: drop in from above; beside or above: come in from the right edge
+  const side = !(r2.top > r1.bottom + 8);
+  const ex = side ? r2.right - base.left + 2 : r2.left + Math.min(r2.width / 2, 20) - base.left;
+  const ey = side ? r2.top + r2.height / 2 - base.top : r2.top - base.top - 2;
+  return { sx, sy, ex, ey, side, to: to.dataset.cell || "v" + a.target.block };
+}
+
 function drawArrows(animate, before) {
   const mem = $("mem"), svg = $("arrows");
-  if (!svg || !S.arrowList || S.tab !== "mem") return;
+  if (!svg || !S.arrowList || S.tab !== "mem") return null;
   const base = mem.getBoundingClientRect();
   const defs = "<defs>" + PTR.map((c, i) => `<marker id="am${i}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:${c}"/></marker>`).join("") + "</defs>";
   let paths = "";
-  const geom = {}, morphs = [];
+  const geom = {}, from = {};
   for (const a of S.arrowList) {
-    const from = mem.querySelector(`[data-src="${CSS.escape(a.key)}"]`);
-    if (!from) continue;
-    const b = S.arrowBlocks.get(a.target.block);
-    let to;
-    if (b) to = mem.querySelector(`[data-cell="${b.id}:${a.target.pastEnd ? b.count : Math.floor(a.target.off / b.elemSize)}"]`);
-    else to = mem.querySelector(`[data-varblock="${a.target.block}"]`);
-    if (!to) continue;
-    const r1 = from.getBoundingClientRect(), r2 = to.getBoundingClientRect();
-    const sx = r1.left + r1.width / 2 - base.left, sy = r1.top + r1.height / 2 - base.top;
-    // below the source: drop in from above; beside or above: come in from the right edge
-    const side = !(r2.top > r1.bottom + 8);
-    const ex = side ? r2.right - base.left + 2 : r2.left + Math.min(r2.width / 2, 20) - base.left;
-    const ey = side ? r2.top + r2.height / 2 - base.top : r2.top - base.top - 2;
-    const g = { sx, sy, ex, ey, side };
+    const g = arrowGeom(a, mem, base);
+    if (!g) continue;
     geom[a.key] = g;
     const old = animate && before && before.geom[a.key];
-    const moved = old && (Math.abs(old.ex - ex) + Math.abs(old.ey - ey) + Math.abs(old.sx - sx) + Math.abs(old.sy - sy) > 1);
+    // a pointer that now points somewhere else slides its head over from the old target
+    if (old && old.to !== g.to) from[a.key] = old;
     const fresh = animate && !old && !reduceMotion();
-    if (moved) morphs.push({ key: a.key, from: old, to: g });
-    const d = moved ? arrowPath(old.sx, old.sy, old.ex, old.ey, side) : arrowPath(sx, sy, ex, ey, side);
+    const d = from[a.key] ? arrowPath(g.sx, g.sy, old.ex, old.ey, g.side) : arrowPath(g.sx, g.sy, g.ex, g.ey, g.side);
     paths += `<path data-akey="${esc(a.key)}" class="${fresh ? "draw" : ""}${a.dangling ? " dang" : ""}" d="${d}" style="stroke:${a.dangling ? "var(--bad)" : a.color}" marker-end="url(#am${PTR.indexOf(a.color)})"/>`;
   }
   svg.innerHTML = defs + paths;
   svg.querySelectorAll("path.draw").forEach((p) => { const L = p.getTotalLength(); p.style.setProperty("--len", L); p.style.strokeDasharray = L; });
   S.arrowGeom = geom;
-  if (morphs.length) morphArrows(svg, morphs);
+  return from;
 }
 
-// a pointer that moved slides its arrow head to the new target
-function morphArrows(svg, morphs) {
-  const D = dur(), t0 = performance.now();
-  const els = morphs.map((m) => svg.querySelector(`[data-akey="${CSS.escape(m.key)}"]`));
-  const ease = (t) => 1 - Math.pow(1 - t, 3);
-  const lerp = (a, b, t) => a + (b - a) * t;
-  (function frame(now) {
-    const t = Math.min(1, (now - t0) / D), e = ease(t);
-    morphs.forEach((m, k) => {
-      if (!els[k] || !els[k].isConnected) return;
-      els[k].setAttribute("d", arrowPath(lerp(m.from.sx, m.to.sx, e), lerp(m.from.sy, m.to.sy, e), lerp(m.from.ex, m.to.ex, e), lerp(m.from.ey, m.to.ey, e), m.to.side));
-    });
-    if (t < 1) requestAnimationFrame(frame);
-  })(t0);
+// redraw every arrow from where its two ends are now; `from` slides retargeted heads over
+function updateArrows(e = 1, from = {}) {
+  const mem = $("mem"), svg = $("arrows");
+  if (!svg || !S.arrowList || S.tab !== "mem") return;
+  const base = mem.getBoundingClientRect();
+  for (const a of S.arrowList) {
+    const p = svg.querySelector(`[data-akey="${CSS.escape(a.key)}"]`);
+    const g = p && arrowGeom(a, mem, base);
+    if (!g) continue;
+    const o = from[a.key];
+    p.setAttribute("d", o ? arrowPath(g.sx, g.sy, lerp(o.ex, g.ex, e), lerp(o.ey, g.ey, e), g.side) : arrowPath(g.sx, g.sy, g.ex, g.ey, g.side));
+  }
 }
-if (window.ResizeObserver) new ResizeObserver(() => drawArrows(false)).observe($("mem"));
+
+// while things move, arrows follow them every frame instead of jumping ahead
+function trackArrows(ms, from) {
+  const svg = $("arrows"), t0 = performance.now();
+  const ease = (t) => 1 - Math.pow(1 - t, 3);
+  S.tracking = (S.tracking || 0) + 1;
+  const id = S.tracking;
+  const step = (now) => {
+    if (S.tracking !== id || !svg.isConnected) return;
+    const t = Math.min(1, (now - t0) / ms);
+    updateArrows(ease(t), from);
+    if (t < 1) { requestAnimationFrame(step); return; }
+    S.tracking = 0;
+    svg.querySelectorAll("path.draw").forEach((p) => { p.classList.remove("draw"); p.style.strokeDasharray = ""; });
+  };
+  step(t0);
+}
+if (window.ResizeObserver) new ResizeObserver(() => { if (!S.tracking) updateArrows(); }).observe($("mem"));
 
 /* ---------------- flow ---------------- */
 
