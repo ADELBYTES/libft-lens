@@ -12,7 +12,7 @@ export function expectedType(name) {
   if (protoCache.has(name)) return protoCache.get(name);
   const entry = CATALOG[name];
   if (!entry) return null;
-  const p = parse(LIST_PRELUDE + entry.proto).items.find((it) => it.k === "proto");
+  const p = parse((entry.prelude || "") + LIST_PRELUDE + entry.proto).items.find((it) => it.k === "proto");
   protoCache.set(name, p.type);
   return p.type;
 }
@@ -119,6 +119,7 @@ export function normCheck(program, src) {
 }
 
 const PLACEHOLDER = /\/\* ▢ \d+:/;
+const HEADER_OF = { libft: "libft.h", ft_printf: "ft_printf.h", get_next_line: "get_next_line.h" };
 
 function tabBeforeName(line, name) {
   let j = line.indexOf(name + "(") - 1;
@@ -150,7 +151,13 @@ export function fileCheck(program, src, { pack = "libft" } = {}) {
     }
     for (const c of callsIn(f)) {
       const at = defLine.get(c.name);
-      if (CATALOG[c.name] || at == null || at <= c.line || (protoLine.has(c.name) && protoLine.get(c.name) < c.line)) continue;
+      if ((protoLine.has(c.name) && protoLine.get(c.name) < c.line) || (at != null && at <= c.line)) continue;
+      if (at == null && CATALOG[c.name]) {
+        // a function from the project: its header declares it, as on the 42 machines
+        issues.push({ line: c.line, kind: "cc", msg: `${c.name}() is used without a declaration: add #include "${HEADER_OF[CATALOG[c.name].pack]}" at the top.` });
+        continue;
+      }
+      if (at == null) continue;
       issues.push({ line: c.line, kind: "cc", msg: `${c.name}() is called before it is declared. cc rejects this (implicit declaration): move it above, or add its prototype.` });
     }
     if (rules.staticHelpers && f.name !== "main" && !CATALOG[f.name] && !f.isStatic) issues.push({ line: f.line, kind: "subject", msg: `Helper ${f.name}() must be static (subject: helpers are static functions).` });

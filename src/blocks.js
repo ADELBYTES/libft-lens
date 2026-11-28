@@ -7,10 +7,11 @@ const OPEN = /^(\s*)\/\/\[\[\s*(.*)$/;
 const PSEUDO = /^\s*\/\/\?\?\s*(.*)$/;
 const CLOSE = /^\s*\/\/\]\]\s*$/;
 
-export const placeholder = (b) => `${b.indent}/* ▢ ${b.n}: ${b.purpose} */`;
-export const PLACEHOLDER_RE = /^(\s*)\/\* ▢ (\d+): (.*) \*\/\s*$/;
+// C files and headers use a C comment; a Makefile uses # (comment: "#")
+export const placeholder = (b, comment = "/*") => (comment === "#" ? `${b.indent}# ▢ ${b.n}: ${b.purpose}` : `${b.indent}/* ▢ ${b.n}: ${b.purpose} */`);
+export const PLACEHOLDER_RE = /^(\s*)(?:\/\* |# )▢ (\d+): (.*?)(?: \*\/)?\s*$/;
 
-export function expand(solution) {
+export function expand(solution, { comment = "/*" } = {}) {
   const blocks = [];
   const full = [], starter = [];
   let cur = null;
@@ -26,7 +27,7 @@ export function expand(solution) {
       cur.blanked = cur.lines.map((l) => l.replace(/\{\{(.*?)\}\}/g, "__")).join("\n");
       delete cur.lines;
       blocks.push(cur);
-      starter.push(placeholder(cur));
+      starter.push(placeholder(cur, comment));
       cur = null;
       continue;
     }

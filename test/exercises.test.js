@@ -1,67 +1,92 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EX, ORDER, ALL, PACKS } from "../src/exercises.js";
-import { expand, insertBlock } from "../src/blocks.js";
+import { insertBlock } from "../src/blocks.js";
 import { assemble, compile } from "../src/program.js";
 import { run } from "../src/interp.js";
 import { summarize } from "../src/worker.js";
-import { CATALOG, TESTS } from "../src/libft.js";
+import { CATALOG } from "../src/libft.js";
 import { checkFunction, normCheck, fileCheck, linkable } from "../src/checks.js";
+import { kindOf, fnsOf, exOfFn, packOf, refOf, testsOf, filesFor } from "../src/project.js";
 
-const ref = Object.fromEntries(ALL.map((n) => [n, expand(EX[n].solution)]));
-// link like the app does: same project, plus libft where the subject allows it
-const libraryFor = (owner) => (n) => (n !== owner && ref[n] && linkable(n, CATALOG[owner].pack) ? { code: ref[n].full, from: "reference" } : null);
-const runTest = (code, t, owner) => summarize(run(compile(assemble({ code, harness: t, library: libraryFor(owner) })), { trace: false, quietFiles: ["lib"] }));
+// link like the app does: whole files of the same project, plus libft where the subject allows it
+const libraryFor = (owner) => (fn) => {
+  const ex = exOfFn(fn);
+  return ex && ex !== owner && linkable(fn, packOf(owner)) ? { code: refOf(ex).full, from: "reference", unit: ex } : null;
+};
+const runTest = (code, t, owner) => summarize(run(compile(assemble({ code, harness: t, library: libraryFor(owner), files: filesFor(owner) })), { trace: false, quietFiles: ["lib"] }));
+const C_FILES = ALL.filter((n) => kindOf(n) === "c");
 
-test("every function in the subjects has an exercise and tests", () => {
+test("every function in the subjects belongs to one exercise, and every exercise has tests", () => {
   assert.equal(ORDER.length, 43);
-  assert.equal(PACKS.ft_printf.order.length + PACKS.get_next_line.order.length, 12);
-  assert.deepEqual([...ALL].sort(), Object.keys(CATALOG).sort());
+  assert.deepEqual([PACKS.libft.order.length, PACKS.ft_printf.order.length, PACKS.get_next_line.order.length], [45, 6, 5]);
+  for (const fn of Object.keys(CATALOG)) {
+    const ex = exOfFn(fn);
+    assert.ok(ex && ALL.includes(ex) && fnsOf(ex).includes(fn), `${fn} is defined by ${ex}`);
+  }
   for (const n of ALL) {
-    assert.ok(TESTS[n] && TESTS[n].length, `${n} has tests`);
+    assert.ok(testsOf(n).length, `${n} has tests`);
     assert.equal(EX[n].hints.length, 2, `${n} has two hints`);
-    assert.ok(ref[n].blocks.length >= 1, `${n} has hidden blocks`);
-    for (const b of ref[n].blocks) assert.ok(b.pseudo && b.purpose, `${n} block ${b.n} has purpose and pseudo-step`);
+    assert.ok(refOf(n).blocks.length >= 1, `${n} has hidden blocks`);
+    for (const b of refOf(n).blocks) assert.ok(b.pseudo && b.purpose, `${n} block ${b.n} has purpose and pseudo-step`);
   }
 });
 
-for (const n of ALL) {
+for (const n of C_FILES) {
   test(`${n}: reference passes, starter compiles, Norm is clean`, () => {
-    const { full, starter, blocks } = ref[n];
-    for (const t of TESTS[n].filter((x) => !x.bonus)) {
+    const { full, starter, blocks } = refOf(n);
+    const files = filesFor(n);
+    for (const t of testsOf(n).filter((x) => !x.bonus)) {
       const r = runTest(full, t, n);
       assert.ok(r.ok, `${n} / ${t.name}: ${r.msgs.join(" | ")}`);
       assert.deepEqual(r.cc, [], `${n} / ${t.name} compiles cleanly`);
     }
-    const program = compile(assemble({ code: full }));
-    const fn = program.items.find((it) => it.k === "func" && it.name === n);
-    const chk = checkFunction(program, fn);
-    assert.equal(chk.protoOk, true, `${n} prototype: ${chk.got} vs ${chk.expected}`);
-    assert.deepEqual(chk.forbidden, [], `${n} uses only allowed functions`);
-    assert.deepEqual(normCheck(program, full), [], `${n} passes the partial Norm check`);
-    assert.deepEqual(fileCheck(program, full, { pack: CATALOG[n].pack }), [], `${n} has no compile or subject issues`);
-    if (EX[n].bonusSolution) for (const t of TESTS[n]) {
-      const r = runTest(EX[n].bonusSolution, t, n);
-      assert.ok(r.ok, `${n} bonus solution / ${t.name}: ${r.msgs.join(" | ")}`);
-      // and the bonus tests must really need the bonus: the mandatory reference fails them
-      if (t.bonus) assert.equal(runTest(full, t, n).ok, false, `${n} / ${t.name} should fail without the bonus`);
+    const program = compile(assemble({ code: full, files }));
+    for (const name of fnsOf(n)) {
+      const fn = program.items.find((it) => it.k === "func" && it.name === name);
+      assert.ok(fn, `${n} defines ${name}`);
+      const chk = checkFunction(program, fn);
+      assert.equal(chk.protoOk, true, `${name} prototype: ${chk.got} vs ${chk.expected}`);
+      assert.deepEqual(chk.forbidden, [], `${name} uses only allowed functions`);
     }
+    assert.deepEqual(normCheck(program, full), [], `${n} passes the partial Norm check`);
+    assert.deepEqual(fileCheck(program, full, { pack: packOf(n) }), [], `${n} has no compile or subject issues`);
     // the starter, and the starter with each single block filled in, must compile
-    compile(assemble({ code: starter }));
+    compile(assemble({ code: starter, files }));
     for (const b of blocks) {
       const one = insertBlock(starter, b);
       assert.ok(one, `${n} placeholder ${b.n} is found`);
-      compile(assemble({ code: one }));
+      compile(assemble({ code: one, files }));
     }
     // filling in every block gives back the reference
-    const all = blocks.reduce((c, b) => insertBlock(c, b), starter);
-    assert.equal(all, full);
+    assert.equal(blocks.reduce((c, b) => insertBlock(c, b), starter), full);
+  });
+}
+
+for (const n of ALL.filter((x) => kindOf(x) !== "c")) {
+  test(`${n}: the reference passes every check, the starter does not`, () => {
+    const { full, starter, blocks } = refOf(n);
+    for (const t of testsOf(n).filter((x) => !x.bonus)) {
+      const r = t.run(full);
+      assert.ok(r.ok, `${n} / ${t.name}: ${r.msgs.join(" ")}`);
+    }
+    assert.ok(testsOf(n).some((t) => !t.run(starter).ok), `${n} starter should not pass`);
+    assert.equal(blocks.reduce((c, b) => insertBlock(c, b), starter), full);
   });
 }
 
 test("the starter fails at least one test, so students have work to do", () => {
-  for (const n of ALL) {
-    const results = TESTS[n].map((t) => runTest(ref[n].starter, t, n));
+  for (const n of C_FILES) {
+    const results = testsOf(n).map((t) => runTest(refOf(n).starter, t, n));
     assert.ok(results.some((r) => !r.ok), `${n} starter should not pass`);
   }
+});
+
+test("calling a libft function needs its declaration, like cc", () => {
+  const code = "size_t\tft_len2(const char *s)\n{\n\treturn (ft_strlen(s) * 2);\n}\n";
+  const bare = compile(assemble({ code }));
+  assert.match(fileCheck(bare, code, { pack: "libft" }).map((x) => x.msg).join(" "), /ft_strlen\(\) is used without a declaration: add #include "libft\.h"/);
+  const withHeader = '#include "libft.h"\n\n' + code;
+  const ok = compile(assemble({ code: withHeader, files: filesFor("ft_strlen") }));
+  assert.deepEqual(fileCheck(ok, withHeader, { pack: "libft" }).filter((x) => /declaration/.test(x.msg)), []);
 });

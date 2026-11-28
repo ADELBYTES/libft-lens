@@ -56,7 +56,7 @@ export const CATALOG = {
 
 // a test driver: optional helper code, then a main running the checks
 // every libft function belongs to the libft pack; ft_printf and get_next_line add their own
-for (const k of Object.keys(CATALOG)) CATALOG[k].pack = "libft";
+for (const k of Object.keys(CATALOG)) Object.assign(CATALOG[k], { pack: "libft", ex: k });
 Object.assign(CATALOG, CATALOG_MORE);
 
 const T = (name, body, pre = "") => ({ name, code: `${pre ? pre.trim() + "\n\n" : ""}int\tmain(void)\n{\n${body.trim().split("\n").map((l) => "\t" + l.trim()).join("\n")}\n\treturn (0);\n}\n` });

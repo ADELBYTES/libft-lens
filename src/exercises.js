@@ -10,7 +10,7 @@
 
 import { EX_MORE, ORDERS, PACK_PARTS } from "./packs.js";
 
-export const PARTS = { 1: "Part 1 · libc", 2: "Part 2 · additional", 3: "Bonus · lists", ...PACK_PARTS };
+export const PARTS = { files: "Project files", 1: "Part 1 · libc", 2: "Part 2 · additional", 3: "Bonus · lists", ...PACK_PARTS };
 
 export const ORDER = [
   "ft_isalpha", "ft_isdigit", "ft_isalnum", "ft_isascii", "ft_isprint", "ft_toupper", "ft_tolower",
@@ -24,6 +24,149 @@ export const ORDER = [
 ];
 
 export const EX = {
+  "libft.h": {
+    kind: "header",
+    file: "libft.h",
+    part: "files",
+    goal: "Write the header every libft file includes: an include guard, the system headers, the t_list type and the prototypes of all 43 functions.",
+    concepts: ["include guard", "prototypes", "typedef"],
+    hints: ["What would go wrong if two of your files included the same header and it defined a type? How could a header notice that it was already included?", "Wrap the whole file in an include guard: check that a name is not defined yet, define it, and close the check at the very end. Inside, write each prototype from the subject on its own line, aligned with tabs."],
+    solution: String.raw`#ifndef LIBFT_H
+# define LIBFT_H
+
+//[[ the system headers it needs
+//?? size_t comes from stddef.h, malloc and free from stdlib.h, write from unistd.h.
+# include <stddef.h>
+# include <stdlib.h>
+# include <unistd.h>
+//]]
+
+//[[ the list node type
+//?? A node holds a pointer to its content and a pointer to the next node. Name the struct s_list and the type t_list.
+typedef struct s_list
+{
+	void			*content;
+	{{struct s_list	*next;}}
+}	t_list;
+//]]
+
+//[[ Part 1 prototypes
+//?? One line per function of Part 1, copied from the subject: from ft_isalpha to ft_strdup.
+int				ft_isalpha(int c);
+int				ft_isdigit(int c);
+int				ft_isalnum(int c);
+int				ft_isascii(int c);
+int				ft_isprint(int c);
+size_t			ft_strlen(const char *s);
+void			*ft_memset(void *s, int c, size_t n);
+void			ft_bzero(void *s, size_t n);
+void			*ft_memcpy(void *dst, const void *src, size_t n);
+void			*ft_memmove(void *dst, const void *src, size_t len);
+size_t			ft_strlcpy(char *dst, const char *src, size_t dstsize);
+size_t			ft_strlcat(char *dst, const char *src, size_t dstsize);
+int				ft_toupper(int c);
+int				ft_tolower(int c);
+char			*ft_strchr(const char *s, int c);
+char			*ft_strrchr(const char *s, int c);
+int				ft_strncmp(const char *s1, const char *s2, size_t n);
+void			*ft_memchr(const void *s, int c, size_t n);
+int				ft_memcmp(const void *s1, const void *s2, size_t n);
+char			*ft_strnstr(const char *big, const char *little, size_t len);
+int				ft_atoi(const char *nptr);
+void			*ft_calloc(size_t nmemb, size_t size);
+char			*ft_strdup(const char *s);
+//]]
+//[[ Part 2 prototypes
+//?? One line per function of Part 2: from ft_substr to ft_putnbr_fd.
+char			*ft_substr(char const *s, unsigned int start, size_t len);
+char			*ft_strjoin(char const *s1, char const *s2);
+char			*ft_strtrim(char const *s1, char const *set);
+char			**ft_split(char const *s, char c);
+char			*ft_itoa(int n);
+char			*ft_strmapi(char const *s, char (*f)(unsigned int, char));
+void			ft_striteri(char *s, void (*f)(unsigned int, char *));
+void			ft_putchar_fd(char c, int fd);
+void			ft_putstr_fd(char *s, int fd);
+void			ft_putendl_fd(char *s, int fd);
+void			ft_putnbr_fd(int n, int fd);
+//]]
+//[[ bonus prototypes
+//?? One line per list function: from ft_lstnew to ft_lstmap.
+t_list			*ft_lstnew(void *content);
+void			ft_lstadd_front(t_list **lst, t_list *new);
+unsigned int	ft_lstsize(t_list *lst);
+t_list			*ft_lstlast(t_list *lst);
+void			ft_lstadd_back(t_list **lst, t_list *new);
+void			ft_lstdelone(t_list *lst, void (*del)(void *));
+void			ft_lstclear(t_list **lst, void (*del)(void *));
+void			ft_lstiter(t_list *lst, void (*f)(void *));
+t_list			*ft_lstmap(t_list *lst, void *(*f)(void *),
+					void (*del)(void *));
+//]]
+
+#endif`,
+  },
+  "libft:Makefile": {
+    kind: "make",
+    file: "Makefile",
+    part: "files",
+    comment: "#",
+    goal: "Write the Makefile that builds libft.a: the rules $(NAME), all, clean, fclean and re, compiling with cc -Wall -Wextra -Werror, without relinking.",
+    concepts: ["make", "rules", "relinking"],
+    hints: ["Run make twice in your head. Why should the second run do nothing, and what must the library depend on for that to happen?", "Make the library depend on the object files, and each object on its .c file. Then make only rebuilds what changed, and a second make does nothing. The Output panel shows what your make would run."],
+    solution: String.raw`//[[ the name and the tools
+//?? The library is libft.a. Compile with cc and the three warning flags, build the archive with ar rcs, and remove files with rm -f.
+NAME = libft.a
+
+CC = cc
+CFLAGS = {{-Wall -Wextra -Werror}}
+AR = ar
+ARFLAGS = rcs
+RM = rm -f
+//]]
+
+//[[ the sources and their objects
+//?? List every .c file by name, then derive the object names by swapping .c for .o.
+SRCS = ft_isalpha.c ft_isdigit.c ft_isalnum.c ft_isascii.c ft_isprint.c \
+	ft_strlen.c ft_memset.c ft_bzero.c ft_memcpy.c ft_memmove.c \
+	ft_strlcpy.c ft_strlcat.c ft_toupper.c ft_tolower.c ft_strchr.c \
+	ft_strrchr.c ft_strncmp.c ft_memchr.c ft_memcmp.c ft_strnstr.c \
+	ft_atoi.c ft_calloc.c ft_strdup.c ft_substr.c ft_strjoin.c \
+	ft_strtrim.c ft_split.c ft_itoa.c ft_strmapi.c ft_striteri.c \
+	ft_putchar_fd.c ft_putstr_fd.c ft_putendl_fd.c ft_putnbr_fd.c \
+	ft_lstnew.c ft_lstadd_front.c ft_lstsize.c ft_lstlast.c \
+	ft_lstadd_back.c ft_lstdelone.c ft_lstclear.c ft_lstiter.c ft_lstmap.c
+
+OBJS = {{$(SRCS:.c=.o)}}
+//]]
+
+//[[ the default rule and the library
+//?? all builds the library. The library depends on every object, so it is only rebuilt when one of them changed, and ar puts them together.
+all: $(NAME)
+
+$(NAME): {{$(OBJS)}}
+	$(AR) $(ARFLAGS) $(NAME) $(OBJS)
+//]]
+
+//[[ compiling one object
+//?? Each .o is made from its .c (and the header) with the compiler and the flags.
+%.o: %.c libft.h
+	$(CC) $(CFLAGS) -c {{$<}} -o $@
+//]]
+
+//[[ cleaning up
+//?? clean removes the objects, fclean also removes the library, re does fclean then all. List these rule names in .PHONY.
+clean:
+	$(RM) $(OBJS)
+
+fclean: clean
+	$(RM) $(NAME)
+
+re: {{fclean all}}
+
+.PHONY: all clean fclean re
+//]]`,
+  },
   ft_isalpha: {
     goal: "Return 1 if c is a letter (a to z or A to Z), otherwise 0.",
     concepts: ["chars are numbers", "ranges"],
@@ -34,10 +177,8 @@ export const EX = {
     solution: String.raw`int	ft_isalpha(int c)
 {
 	//[[ test both letter ranges
-	//?? If c is between 'a' and 'z', or between 'A' and 'Z', the answer is 1. Otherwise it is 0.
-	if ((c >= {{'a'}} && c <= 'z') || (c >= 'A' && c <= {{'Z'}}))
-		return (1);
-	return (0);
+	//?? The answer is 1 when c is between 'A' and 'Z' or between 'a' and 'z', otherwise 0. A comparison already gives 1 or 0, so return it directly.
+	return ((c >= {{'A'}} && c <= 'Z') || (c >= 'a' && c <= {{'z'}}));
 	//]]
 }`,
   },
@@ -51,10 +192,8 @@ export const EX = {
     solution: String.raw`int	ft_isdigit(int c)
 {
 	//[[ test the digit range
-	//?? If c is between the characters '0' and '9', return 1. Otherwise return 0.
-	if (c >= {{'0'}} && c <= {{'9'}})
-		return (1);
-	return (0);
+	//?? Return 1 when c is between the characters '0' and '9', otherwise 0.
+	return (c >= {{'0'}} && c <= {{'9'}});
 	//]]
 }`,
   },
@@ -65,13 +204,13 @@ export const EX = {
       "You already wrote two functions that answer half of this question each. Which ones?",
       "Reusing your own libft functions is allowed and encouraged. The memory pane shows each call as its own frame.",
     ],
-    solution: String.raw`int	ft_isalnum(int c)
+    solution: String.raw`#include "libft.h"
+
+int	ft_isalnum(int c)
 {
 	//[[ combine the two tests
-	//?? Return 1 when c is a letter or a digit, using the functions you already wrote.
-	if ({{ft_isalpha(c)}} || {{ft_isdigit(c)}})
-		return (1);
-	return (0);
+	//?? Return 1 when c is a letter or a digit, using the two functions you already wrote.
+	return ({{ft_isalpha(c)}} || ft_isdigit(c));
 	//]]
 }`,
   },
@@ -85,10 +224,8 @@ export const EX = {
     solution: String.raw`int	ft_isascii(int c)
 {
 	//[[ test the ASCII range
-	//?? Return 1 when c is between 0 and 127 included. Otherwise return 0.
-	if (c >= {{0}} && c <= {{127}})
-		return (1);
-	return (0);
+	//?? Return 1 when c is between 0 and 127 included, otherwise 0.
+	return (c >= 0 && c <= {{127}});
 	//]]
 }`,
   },
@@ -102,10 +239,8 @@ export const EX = {
     solution: String.raw`int	ft_isprint(int c)
 {
 	//[[ test the printable range
-	//?? Return 1 when c is between the space and '~'. Otherwise return 0.
-	if (c >= {{32}} && c <= {{126}})
-		return (1);
-	return (0);
+	//?? Return 1 when c is between the space (32) and '~' (126), otherwise 0.
+	return (c >= {{32}} && c <= {{126}});
 	//]]
 }`,
   },
@@ -119,9 +254,9 @@ export const EX = {
     solution: String.raw`int	ft_toupper(int c)
 {
 	//[[ shift lowercase letters only
-	//?? If c is a lowercase letter, return it moved back by the distance between 'a' and 'A'. Otherwise return c.
+	//?? If c is a lowercase letter, move it back by the distance between 'a' and 'A'. Every other value comes back unchanged.
 	if (c >= 'a' && c <= 'z')
-		return (c - {{32}});
+		return (c - ({{'a' - 'A'}}));
 	return (c);
 	//]]
 }`,
@@ -136,9 +271,9 @@ export const EX = {
     solution: String.raw`int	ft_tolower(int c)
 {
 	//[[ shift uppercase letters only
-	//?? If c is an uppercase letter, return it moved forward by 32. Otherwise return c.
+	//?? If c is an uppercase letter, move it forward by the distance between 'a' and 'A'. Every other value comes back unchanged.
 	if (c >= 'A' && c <= 'Z')
-		return (c + {{32}});
+		return (c + ({{'a' - 'A'}}));
 	return (c);
 	//]]
 }`,
@@ -150,19 +285,21 @@ export const EX = {
       "In the memory pane, what is stored in the last cell of every string?",
       "C strings have no stored length. The only way to know where one ends is the '\\0' byte, so you count until you reach it.",
     ],
-    solution: String.raw`size_t	ft_strlen(const char *s)
+    solution: String.raw`#include "libft.h"
+
+size_t	ft_strlen(const char *s)
 {
-	size_t	i;
+	size_t	length;
 
 	//[[ count until the terminator
 	//?? Start a counter at 0 and move it forward while the character at that position is not '\0'.
-	i = 0;
-	while (s[{{i}}] != {{'\0'}})
-		i++;
+	length = 0;
+	while (s[length] != {{'\0'}})
+		length++;
 	//]]
 	//[[ return the count
 	//?? The counter now equals the number of characters before the terminator.
-	return ({{i}});
+	return ({{length}});
 	//]]
 }`,
   },
@@ -173,21 +310,23 @@ export const EX = {
       "What happens when you try to index a void pointer? What size would each step be?",
       "void * has no element size. To touch single bytes, look at the memory through a pointer to unsigned char.",
     ],
-    solution: String.raw`void	*ft_memset(void *s, int c, size_t n)
+    solution: String.raw`#include "libft.h"
+
+void	*ft_memset(void *s, int c, size_t n)
 {
-	unsigned char	*p;
+	unsigned char	*bytes;
 	size_t			i;
 
 	//[[ view the memory as bytes
-	//?? Make p hold the same address as s, but as a pointer to unsigned char.
-	p = {{(unsigned char *)}}s;
+	//?? Make bytes hold the same address as s, but as a pointer to unsigned char.
+	bytes = {{(unsigned char *)}}s;
 	//]]
 	//[[ write n bytes
 	//?? Starting at 0, set each of the first n bytes to c converted to unsigned char.
 	i = 0;
 	while (i < {{n}})
 	{
-		p[i] = {{(unsigned char)c}};
+		bytes[i] = (unsigned char)c;
 		i++;
 	}
 	//]]
@@ -204,20 +343,13 @@ export const EX = {
       "How is this different from ft_memset? Could one of them do the other's job?",
       "Zeroing is filling with the value 0. You can write the loop again or reuse ft_memset.",
     ],
-    solution: String.raw`void	ft_bzero(void *s, size_t n)
-{
-	unsigned char	*p;
-	size_t			i;
+    solution: String.raw`#include "libft.h"
 
+void	ft_bzero(void *s, size_t n)
+{
 	//[[ zero n bytes
-	//?? Look at s as bytes and set each of the first n bytes to 0.
-	p = (unsigned char *)s;
-	i = 0;
-	while (i < n)
-	{
-		p[i] = {{0}};
-		i++;
-	}
+	//?? Fill the first n bytes of s with the value 0. You already wrote a function that fills memory.
+	ft_memset(s, {{0}}, n);
 	//]]
 }`,
   },
@@ -228,17 +360,14 @@ export const EX = {
       "src is const. What does that promise, and what type should your byte pointer to it have?",
       "memcpy copies byte by byte from the front. It does not have to handle overlap: that is memmove's job.",
     ],
-    solution: String.raw`void	*ft_memcpy(void *dst, const void *src, size_t n)
+    solution: String.raw`#include "libft.h"
+
+void	*ft_memcpy(void *dst, const void *src, size_t n)
 {
 	unsigned char		*d;
 	const unsigned char	*s;
 	size_t				i;
 
-	//[[ nothing to copy between two NULLs
-	//?? If both pointers are NULL, return dst without touching memory.
-	if (!dst && !src)
-		return ({{NULL}});
-	//]]
 	//[[ view both as bytes
 	//?? Make byte pointers to dst and to src. Keep the const on the source.
 	d = (unsigned char *)dst;
@@ -253,7 +382,10 @@ export const EX = {
 		i++;
 	}
 	//]]
-	return (dst);
+	//[[ give back dst
+	//?? Return dst, the start of the destination.
+	return ({{dst}});
+	//]]
 }`,
   },
   ft_memmove: {
@@ -263,35 +395,60 @@ export const EX = {
       "Run the overlap test and step to the third copy. Which byte did you read, and when was it last written?",
       "When dst starts after src in the same buffer, copying from the front overwrites source bytes before you read them. Copying from the back avoids that.",
     ],
-    solution: String.raw`void	*ft_memmove(void *dst, const void *src, size_t len)
+    solution: String.raw`#include "libft.h"
+
+static int	ft_must_copy_backwards(const unsigned char *dst,
+		const unsigned char *src, size_t n)
+{
+	size_t	i;
+
+	//[[ is dst inside src?
+	//?? Look at every position after the first byte of src. If dst is one of them, the two areas overlap with dst after src, and a forward copy would destroy bytes before reading them.
+	i = 1;
+	while (i < n)
+	{
+		if (dst == {{src + i}})
+			return (1);
+		i++;
+	}
+	return (0);
+	//]]
+}
+
+void	*ft_memmove(void *dst, const void *src, size_t n)
 {
 	unsigned char		*d;
 	const unsigned char	*s;
 	size_t				i;
 
-	if (!dst && !src)
-		return (NULL);
-	d = (unsigned char *)dst;
-	s = (const unsigned char *)src;
-	//[[ copy from the back when dst is after src
-	//?? If dst starts after src, copy the last byte first and walk down to the first one, then return dst.
-	if ({{d > s}})
-	{
-		while (len-- > 0)
-			d[{{len}}] = s[len];
+	//[[ same place, or nothing to move
+	//?? If dst and src are the same address, or n is 0, there is nothing to do.
+	if (dst == src || {{n == 0}})
 		return (dst);
-	}
 	//]]
-	//[[ otherwise copy from the front
-	//?? In every other case a plain front-to-back copy is safe.
-	i = 0;
-	while (i < len)
+	//[[ view both as bytes
+	//?? Make byte pointers to dst and to src. Keep the const on the source.
+	d = {{(unsigned char *)}}dst;
+	s = (const unsigned char *)src;
+	//]]
+	//[[ no danger: copy forwards
+	//?? When dst is not inside src, a front-to-back copy is safe, and you already wrote one.
+	if (!ft_must_copy_backwards(d, s, n))
+		return ({{ft_memcpy(dst, src, n)}});
+	//]]
+	//[[ copy from the back
+	//?? Otherwise start at the last byte and walk down to the first, so no byte is overwritten before it is read.
+	i = n;
+	while (i > 0)
 	{
+		{{i--;}}
 		d[i] = s[i];
-		{{i++}};
 	}
 	//]]
-	return (dst);
+	//[[ give back dst
+	//?? Return dst, the start of the destination.
+	return ({{dst}});
+	//]]
 }`,
   },
   ft_memchr: {
@@ -301,23 +458,31 @@ export const EX = {
       "Unlike strchr, memchr does not stop at '\\0'. What tells it when to stop?",
       "Compare bytes as unsigned char on both sides. The answer is an address inside s, so you return s plus an offset.",
     ],
-    solution: String.raw`void	*ft_memchr(const void *s, int c, size_t n)
+    solution: String.raw`#include "libft.h"
+
+void	*ft_memchr(const void *s, int c, size_t n)
 {
-	const unsigned char	*p;
+	const unsigned char	*bytes;
 	size_t				i;
 
-	p = (const unsigned char *)s;
+	//[[ view the memory as bytes
+	//?? Look at s as unsigned bytes.
+	bytes = {{(const unsigned char *)}}s;
+	//]]
 	//[[ scan n bytes
 	//?? Look at each of the first n bytes. When one equals c as an unsigned char, return its address.
 	i = 0;
 	while (i < n)
 	{
-		if (p[i] == {{(unsigned char)c}})
-			return ((void *)(p + {{i}}));
+		if (bytes[i] == {{(unsigned char)c}})
+			return ((void *)(bytes + i));
 		i++;
 	}
 	//]]
-	return (NULL);
+	//[[ not found
+	//?? After n bytes without a match, the answer is NULL.
+	return ({{NULL}});
+	//]]
 }`,
   },
   ft_memcmp: {
@@ -327,25 +492,33 @@ export const EX = {
       "Does memcmp care about '\\0'? What if the buffers contain zero bytes in the middle?",
       "Compare byte by byte as unsigned char. The sign of the result comes from the first pair that differs.",
     ],
-    solution: String.raw`int	ft_memcmp(const void *s1, const void *s2, size_t n)
+    solution: String.raw`#include "libft.h"
+
+int	ft_memcmp(const void *s1, const void *s2, size_t n)
 {
-	const unsigned char	*a;
-	const unsigned char	*b;
+	const unsigned char	*first;
+	const unsigned char	*second;
 	size_t				i;
 
-	a = (const unsigned char *)s1;
-	b = (const unsigned char *)s2;
+	//[[ view both as bytes
+	//?? Compare the buffers as unsigned bytes, so 200 counts as bigger than 100.
+	first = {{(const unsigned char *)}}s1;
+	second = (const unsigned char *)s2;
+	//]]
 	//[[ find the first difference
 	//?? Walk the n bytes. At the first pair that differs, return the first byte minus the second.
 	i = 0;
 	while (i < n)
 	{
-		if (a[i] != b[i])
-			return ({{a[i] - b[i]}});
+		if (first[i] != second[i])
+			return ({{first[i] - second[i]}});
 		i++;
 	}
 	//]]
-	return (0);
+	//[[ all equal
+	//?? If no pair differed, the buffers are equal: return 0.
+	return ({{0}});
+	//]]
 }`,
   },
   ft_strchr: {
@@ -355,18 +528,24 @@ export const EX = {
       "What should ft_strchr(\"abc\", '\\0') return? Where is that byte?",
       "The terminator is part of the string for strchr. Stop at the first match or at the end, then decide.",
     ],
-    solution: String.raw`char	*ft_strchr(const char *s, int c)
+    solution: String.raw`#include "libft.h"
+
+char	*ft_strchr(const char *s, int c)
 {
-	//[[ walk to a match or to the end
-	//?? Move s forward while it does not point at the end and not at c (as a char).
-	while (*s && *s != {{(char)c}})
+	//[[ walk to a match
+	//?? Walk s until its end. When a character equals c (both seen as unsigned char), return its address.
+	while (*s != '\0')
+	{
+		if ((unsigned char)*s == (unsigned char)c)
+			return ({{(char *)s}});
 		s++;
+	}
 	//]]
-	//[[ decide what you found
-	//?? If s now points at c (this includes c being '\0'), return it. Otherwise return NULL.
-	if (*s == (char)c)
-		return ({{(char *)s}});
-	return (NULL);
+	//[[ the terminator counts too
+	//?? If c is '\0', the answer is the terminator you stopped on. Otherwise c is not in the string.
+	if ((unsigned char)c == '\0')
+		return ((char *)s);
+	return ({{NULL}});
 	//]]
 }`,
   },
@@ -377,25 +556,27 @@ export const EX = {
       "If you walk the whole string once, how can you remember the latest match you saw?",
       "Keep a pointer to the last match and update it each time you see c. The terminator is a special case.",
     ],
-    solution: String.raw`char	*ft_strrchr(const char *s, int c)
+    solution: String.raw`#include "libft.h"
+
+char	*ft_strrchr(const char *s, int c)
 {
 	const char	*last;
 
-	last = NULL;
 	//[[ remember the latest match
-	//?? Walk the whole string. Each time the character equals c, remember its address.
-	while (*s)
+	//?? Walk the whole string, terminator included. Each time the character equals c, remember its address. Stop after the terminator.
+	last = NULL;
+	while (1)
 	{
-		if (*s == (char)c)
-			last = {{s}};
+		if ((unsigned char)*s == (unsigned char)c)
+			{{last = s;}}
+		if (*s == '\0')
+			break ;
 		s++;
 	}
 	//]]
-	//[[ the terminator counts too
-	//?? If c is '\0', the answer is where you stopped. Otherwise return the last match, which may be NULL.
-	if ((char)c == '\0')
-		return ((char *){{s}});
-	return ((char *)last);
+	//[[ return the last match
+	//?? The last remembered address is the answer, or NULL if c never appeared.
+	return ({{(char *)last}});
 	//]]
 }`,
   },
@@ -406,21 +587,30 @@ export const EX = {
       "There are three reasons to stop comparing. What are they?",
       "Stop after n characters, at a difference, or at the end of a string. Compare the differing bytes as unsigned char.",
     ],
-    solution: String.raw`int	ft_strncmp(const char *s1, const char *s2, size_t n)
-{
-	size_t	i;
+    solution: String.raw`#include "libft.h"
 
+int	ft_strncmp(const char *s1, const char *s2, size_t n)
+{
+	const unsigned char	*first;
+	const unsigned char	*second;
+	size_t				i;
+
+	//[[ view both as bytes
+	//?? Compare as unsigned bytes, so characters above 127 count as big.
+	first = {{(const unsigned char *)}}s1;
+	second = (const unsigned char *)s2;
+	//]]
 	//[[ skip the equal prefix
 	//?? Move forward while you are under n, s1 has not ended, and both characters are equal.
 	i = 0;
-	while (i < n && s1[i] && s1[i] == {{s2[i]}})
+	while (i < n && first[i] != '\0' && {{first[i] == second[i]}})
 		i++;
 	//]]
 	//[[ compare where you stopped
-	//?? If you used up all n characters, the strings are equal. Otherwise subtract the two bytes as unsigned char.
+	//?? If you used up all n characters, the strings are equal. Otherwise subtract the two bytes.
 	if (i == n)
-		return (0);
-	return ((unsigned char)s1[i] - {{(unsigned char)s2[i]}});
+		return ({{0}});
+	return (first[i] - second[i]);
 	//]]
 }`,
   },
@@ -431,26 +621,35 @@ export const EX = {
       "With size = 4, how many real characters fit, given that one byte must hold '\\0'?",
       "strlcpy copies up to size - 1 characters and always terminates. It returns the length it tried to create, which is strlen(src).",
     ],
-    solution: String.raw`size_t	ft_strlcpy(char *dst, const char *src, size_t size)
+    solution: String.raw`#include "libft.h"
+
+size_t	ft_strlcpy(char *dst, const char *src, size_t dstsize)
 {
 	size_t	i;
+	size_t	src_len;
 
+	//[[ measure src
+	//?? The answer is always the length of src, so measure it first.
+	src_len = {{ft_strlen(src)}};
+	//]]
+	//[[ no room at all
+	//?? If dstsize is 0, nothing may be written, not even a terminator.
+	if (dstsize == 0)
+		return ({{src_len}});
+	//]]
 	//[[ copy while there is room
-	//?? If size is not 0, copy characters until src ends or only one byte of room is left, then write the terminator.
-	if (size > 0)
+	//?? Copy characters until src ends or only one byte of room is left, then write the terminator.
+	i = 0;
+	while (src[i] != '\0' && i < {{dstsize - 1}})
 	{
-		i = 0;
-		while (src[i] && i < {{size - 1}})
-		{
-			dst[i] = src[i];
-			i++;
-		}
-		dst[i] = {{'\0'}};
+		dst[i] = src[i];
+		i++;
 	}
+	dst[i] = '\0';
 	//]]
 	//[[ return the full length of src
-	//?? The return value is the length of src, even when the copy was cut short.
-	return ({{ft_strlen(src)}});
+	//?? Return the length of src, even when the copy was cut short.
+	return ({{src_len}});
 	//]]
 }`,
   },
@@ -461,30 +660,40 @@ export const EX = {
       "What should happen when size is not even big enough to hold dst as it is now?",
       "The return value is the initial length of dst plus the length of src, unless size is too small, then it is size plus the length of src.",
     ],
-    solution: String.raw`size_t	ft_strlcat(char *dst, const char *src, size_t size)
+    solution: String.raw`#include "libft.h"
+
+size_t	ft_strlcat(char *dst, const char *src, size_t dstsize)
 {
-	size_t	dlen;
-	size_t	slen;
+	size_t	dst_len;
+	size_t	src_len;
 	size_t	i;
 
-	dlen = ft_strlen(dst);
-	slen = ft_strlen(src);
+	//[[ measure dst, within dstsize
+	//?? Count the characters of dst, but never look further than dstsize bytes. Measure src too.
+	dst_len = 0;
+	while ({{dst_len < dstsize}} && dst[dst_len] != '\0')
+		dst_len++;
+	src_len = ft_strlen(src);
+	//]]
 	//[[ no room at all
-	//?? If size is not larger than the length of dst, nothing can be appended. Return size plus the length of src.
-	if (size <= dlen)
-		return ({{size + slen}});
+	//?? If dst fills the whole size (no terminator in it), nothing can be appended: return dstsize plus the length of src.
+	if (dst_len == dstsize)
+		return ({{dstsize + src_len}});
 	//]]
 	//[[ append while there is room
-	//?? Copy characters of src after dst while the total stays under size - 1, then terminate.
+	//?? Copy characters of src after dst while the total stays under dstsize - 1, then terminate.
 	i = 0;
-	while (src[i] && dlen + i < {{size - 1}})
+	while (src[i] != '\0' && {{dst_len + i + 1}} < dstsize)
 	{
-		dst[dlen + i] = src[i];
+		dst[dst_len + i] = src[i];
 		i++;
 	}
-	dst[dlen + i] = '\0';
+	dst[dst_len + i] = '\0';
 	//]]
-	return (dlen + slen);
+	//[[ the length it tried to make
+	//?? Return the length of dst plus the length of src.
+	return ({{dst_len + src_len}});
+	//]]
 }`,
   },
   ft_strnstr: {
@@ -494,30 +703,36 @@ export const EX = {
       "If little is empty, what should you return? And which characters of big are you allowed to look at?",
       "Try each start position in big. From there, match little character by character, without going past len.",
     ],
-    solution: String.raw`char	*ft_strnstr(const char *big, const char *little, size_t len)
+    solution: String.raw`#include "libft.h"
+
+char	*ft_strnstr(const char *haystack, const char *needle, size_t len)
 {
 	size_t	i;
 	size_t	j;
 
 	//[[ an empty needle matches at once
-	//?? If little is empty, return big.
-	if (!*little)
-		return ({{(char *)big}});
+	//?? If needle is empty, return haystack.
+	if (*needle == {{'\0'}})
+		return ((char *)haystack);
 	//]]
 	//[[ try every start position
-	//?? For each position i inside big and under len, count how many characters of little match there. A full match means you found it.
+	//?? For each position i under len, count how many characters of needle match there without passing len. A full match means you found it.
 	i = 0;
-	while (big[i] && i < len)
+	while (i < len && haystack[i] != '\0')
 	{
 		j = 0;
-		while (little[j] && big[i + j] == little[j] && {{i + j < len}})
+		while (j < {{len - i}} && haystack[i + j] != '\0'
+			&& haystack[i + j] == needle[j])
 			j++;
-		if (!little[j])
-			return ((char *)big + {{i}});
+		if (needle[j] == '\0')
+			return ((char *)(haystack + i));
 		i++;
 	}
 	//]]
-	return (NULL);
+	//[[ not found
+	//?? No position matched: return NULL.
+	return ({{NULL}});
+	//]]
 }`,
   },
   ft_atoi: {
@@ -527,36 +742,68 @@ export const EX = {
       "Which characters count as whitespace for atoi? What happens with \"--5\" or \"+-5\"?",
       "Build the number by multiplying by 10 and adding each digit. Use a wider type, so INT_MIN does not overflow on the way.",
     ],
-    solution: String.raw`int	ft_atoi(const char *nptr)
-{
-	long	sign;
-	long	result;
+    solution: String.raw`#include "libft.h"
+#include <limits.h>
 
-	sign = 1;
-	result = 0;
+static int	ft_isspace(int c)
+{
+	//[[ which characters are spaces
+	//?? A space, or any character from '\t' to '\r'.
+	return (c == ' ' || (c >= '\t' && c <= {{'\r'}}));
+	//]]
+}
+
+static long	ft_read_number(const char *str, int sign)
+{
+	long	number;
+	int		digit;
+
+	//[[ build the number digit by digit
+	//?? While the character is a digit, multiply the number by 10 and add the digit. If the next step would pass LONG_MAX, stop the way the real atoi does.
+	number = 0;
+	while (*str >= '0' && *str <= '9')
+	{
+		digit = *str - '0';
+		if (number > LONG_MAX / 10
+			|| (number == LONG_MAX / 10 && digit > LONG_MAX % 10))
+		{
+			if (sign == -1)
+				return (0);
+			return (-1);
+		}
+		number = {{number * 10 + digit}};
+		str++;
+	}
+	//]]
+	//[[ apply the sign
+	//?? Return the number with its sign.
+	return (number * {{sign}});
+	//]]
+}
+
+int	ft_atoi(const char *str)
+{
+	int	sign;
+
 	//[[ skip whitespace
-	//?? Move forward over spaces and the characters from '\t' to '\r'.
-	while (*nptr == ' ' || (*nptr >= {{'\t'}} && *nptr <= {{'\r'}}))
-		nptr++;
+	//?? Move past every whitespace character at the start.
+	while (ft_isspace((unsigned char)*str))
+		str++;
 	//]]
 	//[[ read one optional sign
 	//?? If the character is '-' or '+', remember the sign and move past it. Only one sign is allowed.
-	if (*nptr == '-' || *nptr == '+')
+	sign = 1;
+	if (*str == '+' || *str == '-')
 	{
-		if (*nptr == '-')
-			sign = {{-1}};
-		nptr++;
+		if (*str == '-')
+			{{sign = -1;}}
+		str++;
 	}
 	//]]
-	//[[ build the number digit by digit
-	//?? While the character is a digit, multiply the result by 10 and add that digit.
-	while (*nptr >= '0' && *nptr <= '9')
-	{
-		result = result * 10 + {{(*nptr - '0')}};
-		nptr++;
-	}
+	//[[ read the digits
+	//?? Read the digits with the sign, and return the result as an int.
+	return ((int){{ft_read_number(str, sign)}});
 	//]]
-	return ((int)(result * sign));
 }`,
   },
   ft_calloc: {
@@ -566,23 +813,32 @@ export const EX = {
       "What happens to nmemb * size when both are huge? What should calloc do then?",
       "Check for multiplication overflow before allocating. Then allocate and zero every byte, for example with your ft_bzero.",
     ],
-    solution: String.raw`void	*ft_calloc(size_t nmemb, size_t size)
+    solution: String.raw`#include "libft.h"
+
+void	*ft_calloc(size_t nmemb, size_t size)
 {
-	void	*p;
+	void	*memory;
+	size_t	total;
 
 	//[[ refuse sizes that overflow
-	//?? If size is not 0 and nmemb is larger than SIZE_MAX divided by size, the product would overflow: return NULL.
-	if (size != 0 && nmemb > {{SIZE_MAX / size}})
+	//?? If nmemb is not 0 and size is larger than the biggest size_t divided by nmemb, the product would overflow: return NULL.
+	if (nmemb != 0 && size > {{(size_t)-1 / nmemb}})
 		return (NULL);
+	//]]
+	//[[ compute the size
+	//?? Multiply the two. A size of 0 still gets one byte, so the pointer can be freed.
+	total = {{nmemb * size}};
+	if (total == 0)
+		total = 1;
 	//]]
 	//[[ allocate and zero
-	//?? Ask malloc for nmemb * size bytes, check the result, then set every byte to 0.
-	p = malloc(nmemb * size);
-	if (!p)
+	//?? Ask malloc for total bytes, check the result, then set every byte to 0 with a function you already wrote.
+	memory = malloc(total);
+	if (memory == NULL)
 		return (NULL);
-	{{ft_bzero}}(p, nmemb * size);
+	{{ft_bzero(memory, total)}};
+	return (memory);
 	//]]
-	return (p);
 }`,
   },
   ft_strdup: {
@@ -592,30 +848,25 @@ export const EX = {
       "Count the cells of a string literal in the memory pane. How many bytes does \"42!\" really occupy?",
       "strlen counts the characters before the terminator. The copy needs one extra byte to hold '\\0', and malloc gives exactly what you ask for.",
     ],
-    solution: String.raw`char	*ft_strdup(const char *s)
+    solution: String.raw`#include "libft.h"
+
+char	*ft_strdup(const char *s)
 {
-	char	*dup;
-	size_t	len;
-	size_t	i;
+	char	*copy;
+	size_t	length;
 
 	//[[ allocate room for the copy
 	//?? Ask malloc for the length of s plus one byte for the terminator, and check the result.
-	len = ft_strlen(s);
-	dup = malloc({{len + 1}});
-	if (!dup)
+	length = ft_strlen(s);
+	copy = malloc({{length + 1}});
+	if (copy == NULL)
 		return (NULL);
 	//]]
-	//[[ copy, then terminate
-	//?? Copy each character of s, then write '\0' after the last one.
-	i = 0;
-	while (i < len)
-	{
-		dup[i] = s[i];
-		i++;
-	}
-	dup[{{i}}] = '\0';
+	//[[ copy, terminator included
+	//?? Copy length + 1 bytes so the terminator comes along, and return the copy.
+	ft_memcpy(copy, s, {{length + 1}});
+	return (copy);
 	//]]
-	return (dup);
 }`,
   },
   ft_putchar_fd: {
@@ -625,7 +876,9 @@ export const EX = {
       "write() wants an address and a byte count. Where is c stored, and how do you get its address?",
       "A parameter is a variable on the stack, so &c is a valid address of one byte.",
     ],
-    solution: String.raw`void	ft_putchar_fd(char c, int fd)
+    solution: String.raw`#include "libft.h"
+
+void	ft_putchar_fd(char c, int fd)
 {
 	//[[ write one byte
 	//?? Ask write to send 1 byte, taken from the address of c, to fd.
@@ -640,7 +893,9 @@ export const EX = {
       "Do you need a loop, or can a single write do it? What do you need to know first?",
       "write can send many bytes at once if you know how many. Guard against a NULL s.",
     ],
-    solution: String.raw`void	ft_putstr_fd(char *s, int fd)
+    solution: String.raw`#include "libft.h"
+
+void	ft_putstr_fd(char *s, int fd)
 {
 	//[[ nothing to print
 	//?? If s is NULL, stop.
@@ -660,10 +915,17 @@ export const EX = {
       "Which two of your functions together do exactly this?",
       "Printing the string and printing one newline character are both solved already.",
     ],
-    solution: String.raw`void	ft_putendl_fd(char *s, int fd)
+    solution: String.raw`#include "libft.h"
+
+void	ft_putendl_fd(char *s, int fd)
 {
+	//[[ nothing to print
+	//?? If s is NULL there is nothing to print.
+	if (!s)
+		return ;
+	//]]
 	//[[ string, then newline
-	//?? Print s with ft_putstr_fd, then print '\n' with ft_putchar_fd.
+	//?? Print s, then a newline, with two functions you already wrote.
 	ft_putstr_fd(s, fd);
 	ft_putchar_fd({{'\n'}}, fd);
 	//]]
@@ -676,27 +938,29 @@ export const EX = {
       "To print 42 you must print '4' before '2'. How can a function print the higher digits first?",
       "Calling yourself with n / 10 prints everything but the last digit. -INT_MIN does not fit in an int, so switch to a long first.",
     ],
-    solution: String.raw`void	ft_putnbr_fd(int n, int fd)
-{
-	long	nb;
+    solution: String.raw`#include "libft.h"
 
-	nb = n;
+void	ft_putnbr_fd(int n, int fd)
+{
+	long	number;
+
 	//[[ print the sign
-	//?? If the number is negative, print '-' and continue with its positive value.
-	if (nb < 0)
+	//?? Copy n into a long, so -2147483648 can become positive. If it is negative, print '-' and continue with its positive value.
+	number = n;
+	if (n < 0)
 	{
 		ft_putchar_fd('-', fd);
-		nb = {{-nb}};
+		number = {{-number}};
 	}
 	//]]
 	//[[ print the higher digits first
 	//?? If there is more than one digit, print the number divided by 10 first.
-	if (nb >= 10)
-		ft_putnbr_fd({{nb / 10}}, fd);
+	if (number >= 10)
+		ft_putnbr_fd({{number / 10}}, fd);
 	//]]
 	//[[ print the last digit
 	//?? Print the last digit as a character.
-	ft_putchar_fd('0' + {{nb % 10}}, fd);
+	ft_putchar_fd({{number % 10 + '0'}}, fd);
 	//]]
 }`,
   },
@@ -707,37 +971,38 @@ export const EX = {
       "What should ft_substr(\"hi\", 5, 3) return? And ft_substr(\"hello\", 3, 100)?",
       "Clamp first: a start past the end gives an empty string, and len cannot go past what is left. Then allocate exactly len + 1 bytes.",
     ],
-    solution: String.raw`char	*ft_substr(char const *s, unsigned int start, size_t len)
-{
-	char	*sub;
-	size_t	slen;
-	size_t	i;
+    solution: String.raw`#include "libft.h"
 
+char	*ft_substr(char const *s, unsigned int start, size_t len)
+{
+	char	*substring;
+	size_t	source_len;
+
+	//[[ refuse NULL
+	//?? Without a string there is nothing to work on: return NULL.
+	if (!s)
+		return (NULL);
+	//]]
 	//[[ clamp start and len
-	//?? If start is at or past the end, the result is empty. Otherwise len cannot exceed what is left after start.
-	slen = ft_strlen(s);
-	if (start >= slen)
-		len = 0;
-	else if (len > {{slen - start}})
-		len = slen - start;
+	//?? If start is at or past the end, the result is an empty string. Otherwise len cannot exceed what is left after start.
+	source_len = ft_strlen(s);
+	if (start >= source_len)
+		return ({{ft_strdup("")}});
+	if (len > source_len - start)
+		len = source_len - start;
 	//]]
 	//[[ allocate len + 1 bytes
 	//?? Ask malloc for len characters plus the terminator, and check the result.
-	sub = malloc({{len + 1}});
-	if (!sub)
+	substring = malloc({{len + 1}});
+	if (!substring)
 		return (NULL);
 	//]]
 	//[[ copy and terminate
-	//?? Copy len characters starting at s[start], then write '\0'.
-	i = 0;
-	while (i < len)
-	{
-		sub[i] = s[{{start + i}}];
-		i++;
-	}
-	sub[i] = '\0';
+	//?? Copy len characters starting at s + start, then write '\0'.
+	ft_memcpy(substring, {{s + start}}, len);
+	substring[len] = '\0';
+	return (substring);
 	//]]
-	return (sub);
 }`,
   },
   ft_strjoin: {
@@ -747,27 +1012,34 @@ export const EX = {
       "How many bytes does the result need in total?",
       "Measure both strings, allocate both lengths plus one, copy s1, copy s2 right after it, then terminate.",
     ],
-    solution: String.raw`char	*ft_strjoin(char const *s1, char const *s2)
-{
-	char	*r;
-	size_t	l1;
-	size_t	l2;
+    solution: String.raw`#include "libft.h"
 
+char	*ft_strjoin(char const *s1, char const *s2)
+{
+	char	*joined;
+	size_t	len1;
+	size_t	len2;
+
+	//[[ refuse NULL
+	//?? If either string is missing, there is nothing to join.
+	if (!s1 || !s2)
+		return (NULL);
+	//]]
 	//[[ allocate for both strings
 	//?? Measure s1 and s2, then allocate their total length plus one byte.
-	l1 = ft_strlen(s1);
-	l2 = ft_strlen(s2);
-	r = malloc({{l1 + l2 + 1}});
-	if (!r)
+	len1 = ft_strlen(s1);
+	len2 = ft_strlen(s2);
+	joined = malloc({{len1 + len2 + 1}});
+	if (!joined)
 		return (NULL);
 	//]]
 	//[[ copy both, then terminate
 	//?? Copy s1 at the start, s2 right after it, and put '\0' at the very end.
-	ft_memcpy(r, s1, l1);
-	ft_memcpy({{r + l1}}, s2, l2);
-	r[l1 + l2] = '\0';
+	ft_memcpy(joined, s1, len1);
+	ft_memcpy({{joined + len1}}, s2, len2);
+	joined[len1 + len2] = '\0';
+	return (joined);
 	//]]
-	return (r);
 }`,
   },
   ft_strtrim: {
@@ -777,26 +1049,56 @@ export const EX = {
       "Which characters are removed from \"xxhixx\" with set \"x\"? Do any in the middle get removed?",
       "Find the first character that is not in set, and the last one. ft_strchr tells you whether a character is in set, and ft_substr copies the middle.",
     ],
-    solution: String.raw`char	*ft_strtrim(char const *s1, char const *set)
+    solution: String.raw`#include "libft.h"
+
+static int	in_set(char c, const char *set)
 {
+	size_t	i;
+
+	//[[ is c in the set?
+	//?? Walk set. If one of its characters equals c, the answer is 1. Otherwise 0.
+	i = 0;
+	while (set[i])
+	{
+		if ({{set[i] == c}})
+			return (1);
+		i++;
+	}
+	return (0);
+	//]]
+}
+
+char	*ft_strtrim(char const *s1, char const *set)
+{
+	char	*trimmed;
 	size_t	start;
 	size_t	end;
 
+	//[[ refuse NULL
+	//?? Without a string or a set there is nothing to trim.
+	if (!s1 || !set)
+		return (NULL);
+	//]]
 	//[[ skip set characters at the front
 	//?? Move start forward while the character there is in set.
 	start = 0;
-	while (s1[start] && ft_strchr(set, {{s1[start]}}))
+	while (s1[start] && {{in_set(s1[start], set)}})
 		start++;
 	//]]
 	//[[ skip set characters at the back
 	//?? Start end at the length of s1 and move it back while the character before it is in set.
 	end = ft_strlen(s1);
-	while (end > start && ft_strchr(set, {{s1[end - 1]}}))
+	while (end > start && in_set({{s1[end - 1]}}, set))
 		end--;
 	//]]
 	//[[ copy what is left
-	//?? Return the part of s1 between start and end as a new string.
-	return (ft_substr(s1, start, {{end - start}}));
+	//?? Allocate the characters between start and end plus a terminator, copy them and terminate.
+	trimmed = malloc({{end - start + 1}});
+	if (!trimmed)
+		return (NULL);
+	ft_memcpy(trimmed, s1 + start, end - start);
+	trimmed[end - start] = '\0';
+	return (trimmed);
 	//]]
 }`,
   },
@@ -807,30 +1109,35 @@ export const EX = {
       "f is a variable that holds a function. How do you call it, and what do you give it?",
       "Calling f looks like calling any function: f(i, s[i]). Allocate the result first, the same length as s.",
     ],
-    solution: String.raw`char	*ft_strmapi(char const *s, char (*f)(unsigned int, char))
+    solution: String.raw`#include "libft.h"
+
+char	*ft_strmapi(char const *s, char (*f)(unsigned int, char))
 {
-	char			*r;
-	size_t			len;
+	char			*mapped;
 	unsigned int	i;
 
+	//[[ refuse NULL
+	//?? Without a string or a function there is nothing to map.
+	if (!s || !f)
+		return (NULL);
+	//]]
 	//[[ allocate the result
 	//?? Allocate as many bytes as s needs, terminator included.
-	len = ft_strlen(s);
-	r = malloc(len + 1);
-	if (!r)
+	mapped = malloc({{ft_strlen(s) + 1}});
+	if (!mapped)
 		return (NULL);
 	//]]
 	//[[ apply f to every character
-	//?? For each index, store f(index, character) in the result, then terminate it.
+	//?? For each index, store f(index, character) in the result, then terminate it and return it.
 	i = 0;
-	while (i < len)
+	while (s[i])
 	{
-		r[i] = {{f(i, s[i])}};
+		mapped[i] = {{f(i, s[i])}};
 		i++;
 	}
-	r[i] = '\0';
+	mapped[i] = '\0';
+	return (mapped);
 	//]]
-	return (r);
 }`,
   },
   ft_striteri: {
@@ -840,10 +1147,17 @@ export const EX = {
       "f receives a char *. Whose address must it get so that changes stay in s?",
       "Pass the address of each character in s, &s[i], so f can write through it.",
     ],
-    solution: String.raw`void	ft_striteri(char *s, void (*f)(unsigned int, char *))
+    solution: String.raw`#include "libft.h"
+
+void	ft_striteri(char *s, void (*f)(unsigned int, char *))
 {
 	unsigned int	i;
 
+	//[[ refuse NULL
+	//?? Without a string or a function there is nothing to do.
+	if (!s || !f)
+		return ;
+	//]]
 	//[[ call f on each character's address
 	//?? Walk s. For each index, call f with the index and the address of that character.
 	i = 0;
@@ -862,56 +1176,63 @@ export const EX = {
       "How many characters does -120 need, terminator included? How can you count digits without printing?",
       "Count digits by dividing by 10 until zero, plus one for a minus sign (or for 0 itself). Fill the string from the right.",
     ],
-    solution: String.raw`static size_t	itoa_len(long n)
+    solution: String.raw`#include "libft.h"
+
+static size_t	number_length(long number)
 {
-	size_t	len;
+	size_t	length;
 
 	//[[ count the characters
-	//?? Start at 1 if n is 0 or negative (for '0' or '-'), then add one for each division by 10 until n is 0.
-	len = (n <= 0);
-	while (n != 0)
+	//?? Start at 1 for the first digit. A negative number needs one more for '-'. Then add one for each division by 10 until fewer than 10 is left.
+	length = 1;
+	if (number < 0)
 	{
-		n /= {{10}};
-		len++;
+		length++;
+		number = -number;
 	}
-	return (len);
+	while (number >= 10)
+	{
+		{{number /= 10;}}
+		length++;
+	}
+	return (length);
 	//]]
 }
 
 char	*ft_itoa(int n)
 {
-	long	nb;
-	size_t	len;
-	char	*str;
+	char	*result;
+	size_t	length;
+	long	number;
 
-	nb = n;
-	//[[ allocate and terminate
-	//?? Allocate the number of characters plus one, then put '\0' at the end.
-	len = itoa_len(nb);
-	str = malloc(len + 1);
-	if (!str)
+	//[[ measure and allocate
+	//?? Copy n into a long, count its characters, allocate one more for the terminator and put the terminator at the end.
+	number = n;
+	length = number_length(number);
+	result = malloc({{length + 1}});
+	if (!result)
 		return (NULL);
-	str[{{len}}] = '\0';
+	result[length] = '\0';
 	//]]
 	//[[ handle zero and the sign
-	//?? A zero is written as '0'. A negative number gets '-' first and continues as positive.
-	if (nb == 0)
-		str[0] = '0';
-	if (nb < 0)
+	//?? Write '0' in the first cell, which is the whole answer for 0. A negative number gets '-' there instead and continues as positive.
+	result[0] = '0';
+	if (number < 0)
 	{
-		str[0] = '-';
-		nb = {{-nb}};
+		result[0] = '-';
+		number = {{-number}};
 	}
 	//]]
 	//[[ write digits from the right
 	//?? While the number is not 0, write its last digit at the end and divide it by 10.
-	while (nb > 0)
+	while (number > 0)
 	{
-		str[--len] = '0' + {{nb % 10}};
-		nb /= 10;
+		length--;
+		result[length] = (char)({{number % 10 + '0'}});
+		number /= 10;
 	}
 	//]]
-	return (str);
+	return (result);
 }`,
   },
   ft_split: {
@@ -921,65 +1242,107 @@ char	*ft_itoa(int n)
       "For \"  ab cd e\" and ' ', how many words are there? How do you know where each one starts?",
       "Count words first to size the outer array, then copy each word into its own block. If one allocation fails, free the words you already made and the array.",
     ],
-    solution: String.raw`static size_t	split_count(char const *s, char c)
+    solution: String.raw`#include "libft.h"
+
+static size_t	word_count(const char *s, char c)
 {
-	size_t	n;
+	size_t	count;
 
 	//[[ count the words
-	//?? Walk s. A word ends at a non-separator that is followed by a separator or by the end.
-	n = 0;
+	//?? Walk s. Skip separators; if a character is left, that starts a new word; then skip the rest of the word.
+	count = 0;
 	while (*s)
 	{
-		if (*s != c && (s[1] == c || s[1] == {{'\0'}}))
-			n++;
-		s++;
+		while (*s == c)
+			s++;
+		if (*s)
+			{{count++;}}
+		while (*s && *s != c)
+			s++;
 	}
-	return (n);
+	return (count);
 	//]]
 }
 
-static char	**split_free(char **words, size_t k)
+static char	*copy_word(const char *s, size_t len)
+{
+	char	*word;
+
+	//[[ copy one word
+	//?? Allocate len + 1 bytes, copy the len characters and terminate.
+	word = malloc({{len + 1}});
+	if (!word)
+		return (NULL);
+	ft_memcpy(word, s, len);
+	word[len] = '\0';
+	return (word);
+	//]]
+}
+
+static char	**free_words(char **words, size_t count)
 {
 	//[[ undo on failure
-	//?? Free the k words already made, then the array itself, and return NULL.
-	while (k > 0)
-		free(words[{{--k}}]);
-	free(words);
+	//?? Free the count words already made, then the array itself, and return NULL.
+	while (count > 0)
+	{
+		count--;
+		free(words[count]);
+	}
+	{{free(words)}};
 	return (NULL);
+	//]]
+}
+
+static char	**fill_words(char **words, const char *s, char c)
+{
+	size_t	index;
+	size_t	len;
+
+	//[[ cut out each word
+	//?? Skip separators. At a word, measure it, copy it into its own string (cleaning up if that fails), and move past it.
+	index = 0;
+	while (*s)
+	{
+		while (*s == c)
+			s++;
+		if (!*s)
+			break ;
+		len = 0;
+		while (s[len] && s[len] != c)
+			len++;
+		words[index] = {{copy_word(s, len)}};
+		if (!words[index])
+			return (free_words(words, index));
+		index++;
+		s += len;
+	}
+	//]]
+	//[[ end the array
+	//?? Put NULL after the last word and return the array.
+	words[index] = {{NULL}};
+	return (words);
 	//]]
 }
 
 char	**ft_split(char const *s, char c)
 {
 	char	**words;
-	size_t	k;
-	size_t	len;
 
+	//[[ refuse NULL
+	//?? Without a string there is nothing to work on: return NULL.
+	if (!s)
+		return (NULL);
+	//]]
 	//[[ allocate the outer array
-	//?? Allocate one pointer per word plus one for the final NULL.
-	words = malloc(sizeof(char *) * ({{split_count(s, c) + 1}}));
+	//?? Allocate one pointer per word plus one for the final NULL, and check the result.
+	words = malloc(sizeof(char *) * ({{word_count(s, c) + 1}}));
 	if (!words)
 		return (NULL);
 	//]]
-	//[[ cut out each word
-	//?? Measure the run of non-separators at s. If it is a word, copy it into its own string, and clean up if that fails. Then skip past it and one separator.
-	k = 0;
-	while (*s)
-	{
-		len = 0;
-		while (s[len] && s[len] != c)
-			len++;
-		if (len)
-		{
-			words[k] = ft_substr(s, 0, {{len}});
-			if (!words[k++])
-				return (split_free(words, k - 1));
-		}
-		s += len + (s[len] != '\0');
-	}
-	words[k] = {{NULL}};
+	//[[ fill it
+	//?? Fill the array with the words and return it.
+	return ({{fill_words(words, s, c)}});
 	//]]
-	return (words);
 }`,
   },
   ft_lstnew: {
@@ -989,7 +1352,9 @@ char	**ft_split(char const *s, char c)
       "In the memory pane, how many bytes does one t_list take? How many does a pointer take?",
       "sizeof(t_list *) is the size of an address. You need room for the whole struct: content and next.",
     ],
-    solution: String.raw`t_list	*ft_lstnew(void *content)
+    solution: String.raw`#include "libft.h"
+
+t_list	*ft_lstnew(void *content)
 {
 	t_list	*node;
 
@@ -1014,7 +1379,9 @@ char	**ft_split(char const *s, char c)
       "Why does this function get t_list ** and not t_list *? Whose variable must change?",
       "The caller's head pointer has to change, so you receive its address. Link new to the old head, then make the head point at new.",
     ],
-    solution: String.raw`void	ft_lstadd_front(t_list **lst, t_list *new)
+    solution: String.raw`#include "libft.h"
+
+void	ft_lstadd_front(t_list **lst, t_list *new)
 {
 	//[[ guard against NULL
 	//?? If lst or new is NULL, do nothing.
@@ -1035,19 +1402,24 @@ char	**ft_split(char const *s, char c)
       "How do you move from one node to the next, and how do you know you reached the end?",
       "Follow next until it is NULL, counting each node on the way. An empty list (NULL) has size 0.",
     ],
-    solution: String.raw`unsigned int	ft_lstsize(t_list *lst)
+    solution: String.raw`#include "libft.h"
+
+unsigned int	ft_lstsize(t_list *lst)
 {
-	unsigned int	count;
+	unsigned int	size;
 
 	//[[ walk and count
 	//?? While there is a node, count it and move to the next one.
-	count = 0;
+	size = 0;
 	while (lst)
 	{
-		count++;
+		size++;
 		lst = {{lst->next}};
 	}
-	return (count);
+	//]]
+	//[[ return the count
+	//?? Return how many nodes you counted.
+	return ({{size}});
 	//]]
 }`,
   },
@@ -1058,7 +1430,9 @@ char	**ft_split(char const *s, char c)
       "What is special about the last node's next field?",
       "Walk while the current node has a next node. Stop on the node whose next is NULL.",
     ],
-    solution: String.raw`t_list	*ft_lstlast(t_list *lst)
+    solution: String.raw`#include "libft.h"
+
+t_list	*ft_lstlast(t_list *lst)
 {
 	//[[ an empty list has no last node
 	//?? If lst is NULL, return NULL.
@@ -1080,8 +1454,12 @@ char	**ft_split(char const *s, char c)
       "What must happen when the list is empty? Whose pointer changes then?",
       "An empty list gets new as its head. Otherwise find the last node (ft_lstlast) and link new after it.",
     ],
-    solution: String.raw`void	ft_lstadd_back(t_list **lst, t_list *new)
+    solution: String.raw`#include "libft.h"
+
+void	ft_lstadd_back(t_list **lst, t_list *new)
 {
+	t_list	*last;
+
 	//[[ guard against NULL
 	//?? If lst or new is NULL, do nothing.
 	if (!lst || !new)
@@ -1091,13 +1469,14 @@ char	**ft_split(char const *s, char c)
 	//?? If the list is empty, new becomes the head.
 	if (!*lst)
 	{
-		*lst = {{new}};
+		{{*lst = new;}}
 		return ;
 	}
 	//]]
 	//[[ link after the last node
 	//?? Find the last node and make its next point to new.
-	{{ft_lstlast(*lst)}}->next = new;
+	last = {{ft_lstlast(*lst)}};
+	last->next = new;
 	//]]
 }`,
   },
@@ -1108,7 +1487,9 @@ char	**ft_split(char const *s, char c)
       "Two blocks of memory belong to this node. Which ones, and who knows how to free the content?",
       "del frees the content, because only the caller knows what it is. Then free the node itself, never node->next.",
     ],
-    solution: String.raw`void	ft_lstdelone(t_list *lst, void (*del)(void *))
+    solution: String.raw`#include "libft.h"
+
+void	ft_lstdelone(t_list *lst, void (*del)(void *))
 {
 	//[[ guard against NULL
 	//?? If lst or del is NULL, do nothing.
@@ -1129,7 +1510,9 @@ char	**ft_split(char const *s, char c)
       "After you free a node, can you still read its next field? Step through and watch the memory pane.",
       "Save the next pointer before freeing the current node. Finally the caller's head must be NULL.",
     ],
-    solution: String.raw`void	ft_lstclear(t_list **lst, void (*del)(void *))
+    solution: String.raw`#include "libft.h"
+
+void	ft_lstclear(t_list **lst, void (*del)(void *))
 {
 	t_list	*next;
 
@@ -1156,7 +1539,9 @@ char	**ft_split(char const *s, char c)
       "Does f get the node or the content?",
       "Walk the list like in ft_lstsize, calling f with each node's content.",
     ],
-    solution: String.raw`void	ft_lstiter(t_list *lst, void (*f)(void *))
+    solution: String.raw`#include "libft.h"
+
+void	ft_lstiter(t_list *lst, void (*f)(void *))
 {
 	//[[ guard against NULL
 	//?? If f is NULL, do nothing.
@@ -1180,32 +1565,37 @@ char	**ft_split(char const *s, char c)
       "If the third ft_lstnew fails, which memory have you already allocated that must be released?",
       "Each step makes new content and a new node. If the node cannot be made, delete that content and clear the whole new list.",
     ],
-    solution: String.raw`t_list	*ft_lstmap(t_list *lst, void *(*f)(void *), void (*del)(void *))
-{
-	t_list	*head;
-	t_list	*node;
-	void	*content;
+    solution: String.raw`#include "libft.h"
 
-	if (!lst || !f || !del)
+t_list	*ft_lstmap(t_list *lst, void *(*f)(void *), void (*del)(void *))
+{
+	t_list	*new_list;
+	t_list	*new_node;
+	void	*new_content;
+
+	//[[ refuse a missing f or del
+	//?? Without f or del there is nothing to do.
+	if (!f || !del)
 		return (NULL);
-	head = NULL;
+	//]]
 	//[[ map node by node, cleaning up on failure
 	//?? For each node: compute new content with f and wrap it in a new node. If that fails, delete the content, clear the new list and return NULL. Otherwise append the node.
+	new_list = NULL;
 	while (lst)
 	{
-		content = f(lst->content);
-		node = ft_lstnew({{content}});
-		if (!node)
+		new_content = {{f(lst->content)}};
+		new_node = ft_lstnew(new_content);
+		if (!new_node)
 		{
-			del(content);
-			ft_lstclear({{&head}}, del);
+			del(new_content);
+			ft_lstclear({{&new_list}}, del);
 			return (NULL);
 		}
-		ft_lstadd_back(&head, node);
+		ft_lstadd_back(&new_list, new_node);
 		lst = lst->next;
 	}
 	//]]
-	return (head);
+	return (new_list);
 }`,
   },
 };
@@ -1214,7 +1604,7 @@ Object.assign(EX, EX_MORE);
 
 // the projects, each with its own rail of exercises
 export const PACKS = {
-  libft: { title: "libft", subject: "v19.3", order: ORDER },
+  libft: { title: "libft", subject: "v19.3", order: ["libft.h", "libft:Makefile", ...ORDER] },
   ft_printf: { title: "ft_printf", subject: "v12.1", order: ORDERS.ft_printf },
   get_next_line: { title: "get_next_line", subject: "v14.3", order: ORDERS.get_next_line },
 };
