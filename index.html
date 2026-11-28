@@ -18,6 +18,7 @@
   <div class="modes" role="tablist" aria-label="Mode">
     <button role="tab" id="modeEx" aria-selected="true">Exercises</button>
     <button role="tab" id="modeFree" aria-selected="false">Free code</button>
+    <button role="tab" id="modeExam" aria-selected="false">Exam 02</button>
   </div>
   <nav class="toplinks" aria-label="Help">
     <a href="docs.html">Docs</a>
@@ -25,6 +26,7 @@
   </nav>
   <div class="top-actions">
     <label class="sel" id="sampleWrap" hidden><span>Example</span><select id="sample"></select></label>
+    <label class="sel argv-wrap" id="argvWrap" hidden><span>Arguments</span><input type="text" id="argv" placeholder='"hello world" 42' spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Arguments passed to main"></label>
     <button id="restore" class="link" hidden>Restore my code</button>
     <label class="switch"><input type="checkbox" id="anim"><span>Animations</span></label>
   </div>
@@ -59,6 +61,7 @@
     <section class="panel v-code">
       <div class="panel-h"><h2>Your code</h2><span class="hint" id="live"></span></div>
       <div class="panel-b">
+        <div class="exam-bar" id="examBar"></div>
         <div id="stepbar"></div>
         <div id="stuck"></div>
         <div class="editor" id="editor">
@@ -82,6 +85,15 @@
   </div>
 
   <div class="col right">
+    <section class="panel term-panel" id="examPanel" aria-label="Exam terminal">
+      <div class="panel-h"><h2>Terminal</h2><span class="hint">type help for the commands</span></div>
+      <div class="term" id="term">
+        <div class="term-out" id="termOut" aria-live="polite"></div>
+        <div class="term-in"><span class="prompt" aria-hidden="true">examshell&gt;</span><input id="termIn" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Exam shell command"></div>
+      </div>
+      <p class="term-credit">Subjects and reference solutions from <a href="https://github.com/alexhiguera/Exam_Rank_02_42_School" rel="noopener">alexhiguera/Exam_Rank_02_42_School</a> (MIT). The flow follows <a href="https://github.com/terminal-42s/42_examshell" rel="noopener">42_examshell</a>.</p>
+    </section>
+
     <section class="panel v-tests" id="testsPanel">
       <div class="panel-h"><h2>Tests</h2><span class="hint" id="testsHint"></span></div>
       <div class="panel-b" id="tests"></div>

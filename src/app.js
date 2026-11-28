@@ -8,6 +8,8 @@ import { insertBlock, PLACEHOLDER_RE } from "./blocks.js";
 import { kindOf, fileOf, fnsOf, partOf, packOf, exOfFn, refOf, testsOf, filesFor, HEADERS } from "./project.js";
 import { makeDryRun } from "./projectfiles.js";
 import { typeName } from "./types.js";
+import { createExam } from "./exam.js";
+import { shellWords } from "./exam02.js";
 import { assemble, compile, labelsOf, testLine } from "./program.js";
 import { summarize } from "./worker.js";
 import { SAMPLES } from "./samples.js";
@@ -46,10 +48,12 @@ const S = {
   restoreCode: null,
   seq: 0,
   resetArmed: false,
+  examName: null,
+  freeArgv: store.get("argv", ""),
 };
 
-const codeKey = () => (S.mode === "ex" ? "code:" + S.exId : "code:free");
-const loadCode = () => store.get(codeKey(), S.mode === "ex" ? refOf(S.exId).starter : SAMPLES[0].code);
+const codeKey = () => (S.mode === "ex" ? "code:" + S.exId : S.mode === "exam" ? "exam:code:" + S.examName : "code:free");
+const loadCode = () => store.get(codeKey(), S.mode === "ex" ? refOf(S.exId).starter : S.mode === "exam" ? "" : SAMPLES[0].code);
 
 /* ---------------- linking and running ---------------- */
 
@@ -94,6 +98,7 @@ function library(name) {
 }
 
 function analyze() {
+  if (S.mode === "exam") { S.live = null; return; } // the exam gives no live feedback, like the real one
   if (S.mode === "ex" && kindOf(S.exId) === "make") { S.live = { program: null, error: null, fns: [], checks: [], norm: [], file: [] }; return; }
   try {
     const program = compile(assemble({ code: S.code, files: filesNow() }));
@@ -119,7 +124,7 @@ function getWorker() {
 
 function runInline(msg) {
   const one = (a, trace) => {
-    try { return { result: run(compile(a), { trace, quietFiles: ["lib"], maxSteps: trace ? 300000 : 150000 }) }; }
+    try { return { result: run(compile(a), { trace, quietFiles: ["lib"], maxSteps: trace ? 300000 : 150000, argv: a.argv }) }; }
     catch (e) { return e instanceof CSyntaxError ? { syntax: { msg: e.message, line: e.line } } : { crash: e.message }; }
   };
   const out = { id: msg.id };
@@ -154,6 +159,7 @@ function runStatic() {
 }
 
 function runNow() {
+  if (S.mode === "exam") return;
   if (isStatic()) { runStatic(); return; }
   if (S.live && S.live.error) {
     // code that does not compile has no results and is not complete
@@ -167,6 +173,8 @@ function runNow() {
   const harness = currentHarness();
   const files = filesNow();
   const traceA = assemble({ code: S.code, harness, library, files });
+  // Free code: main gets the arguments typed above the editor
+  if (S.mode === "free") traceA.argv = shellWords(S.freeArgv) || [];
   const tests = S.mode === "ex" ? testsOf(S.exId).map((t) => assemble({ code: S.code, harness: t, library, files })) : null;
   const id = ++S.seq;
   const msg = { id, trace: traceA, tests };
@@ -341,7 +349,8 @@ function renderEditor(anim = false) {
 // size the editor to its file once, when a file opens; after that the user may drag it
 function fitEditor() {
   const lines = S.code.split("\n").length;
-  const h = Math.max(200, Math.min(440, lines * 21 + 24));
+  // the exam editor matches the terminal beside it: a whole file is written there
+  const h = S.mode === "exam" ? 560 : Math.max(200, Math.min(440, lines * 21 + 24));
   $("editor").style.height = (matchMedia("(max-width: 960px)").matches ? Math.min(h, 360) : h) + "px";
 }
 
@@ -369,6 +378,7 @@ let liveTimer = null;
 function onCodeChanged() {
   S.code = ta.value;
   store.set(codeKey(), S.code);
+  if (S.mode === "exam") { renderEditor(); return; }
   // results belong to the code that produced them: anything in flight is dropped
   S.pending = null;
   S.seq++;
@@ -1221,7 +1231,9 @@ function renderAll() {
   document.body.dataset.kind = S.mode === "ex" ? kindOf(S.exId) : "c";
   $("modeEx").setAttribute("aria-selected", S.mode === "ex");
   $("modeFree").setAttribute("aria-selected", S.mode === "free");
+  $("modeExam").setAttribute("aria-selected", S.mode === "exam");
   $("sampleWrap").hidden = S.mode !== "free";
+  $("argvWrap").hidden = S.mode !== "free";
   $("restore").hidden = S.mode !== "free" || S.restoreCode == null;
   renderRail(); renderExCard(); renderDiag(); renderStepbar(); renderBlocks(); renderStuck(); renderTests(); renderBadge(); renderStep(false);
 }
@@ -1254,6 +1266,7 @@ function setCode(code) {
 
 function openExercise(id) {
   stop();
+  exam.leave();
   S.mode = "ex"; S.exId = id; S.resetArmed = false;
   store.set("mode", "ex"); store.set("ex", id); store.set("packEx:" + packOf(id), id);
   S.trace = null; S.cursorLine = 1; S.follow = false;
@@ -1265,6 +1278,7 @@ function openExercise(id) {
 
 function openFree() {
   stop();
+  exam.leave();
   S.mode = "free"; store.set("mode", "free");
   S.trace = null; S.cursorLine = 1; S.follow = false;
   ta.value = S.code = loadCode();
@@ -1272,14 +1286,56 @@ function openFree() {
   analyze(); renderAll(); runNow();
 }
 
+/* ---------------- Exam 02 ---------------- */
+
+const exam = createExam({
+  store,
+  code: () => S.code,
+  // the editor holds ~/rendu/<name>/<name>.c of the current subject
+  load(name) {
+    S.examName = name;
+    ta.value = S.code = loadCode();
+    ta.scrollTop = 0;
+    fitEditor();
+    renderEditor();
+  },
+  // practice only: open the file in Free code with these arguments, for the visualizer
+  toFree(code, args) {
+    const prev = store.get("code:free", null);
+    store.set("code:free", code);
+    S.freeArgv = args; store.set("argv", args); $("argv").value = args;
+    openFree();
+    if (prev != null && prev !== code) { S.restoreCode = prev; renderAll(); }
+  },
+}, $);
+
+function openExam() {
+  stop();
+  S.mode = "exam"; store.set("mode", "exam");
+  S.trace = null; S.live = null; S.cursorLine = 1; S.follow = false;
+  document.body.dataset.mview = "code";
+  setLive("", "");
+  renderAll();
+  exam.enter();
+}
+
 $("modeEx").onclick = () => openExercise(S.exId);
 $("modeFree").onclick = openFree;
+$("modeExam").onclick = openExam;
+$("argv").value = S.freeArgv;
+$("argv").addEventListener("input", (e) => {
+  S.freeArgv = e.target.value; store.set("argv", S.freeArgv);
+  clearTimeout(liveTimer);
+  liveTimer = setTimeout(() => { analyze(); runNow(); }, 450);
+});
 $("anim").checked = S.animOn;
 $("anim").onchange = (e) => { S.animOn = e.target.checked; store.set("anim", S.animOn); };
 $("tabMem").onclick = () => { S.tab = "mem"; $("tabMem").setAttribute("aria-selected", true); $("tabFlow").setAttribute("aria-selected", false); $("memView").hidden = false; $("flowView").hidden = true; renderMemory(); };
 $("tabFlow").onclick = () => { S.tab = "flow"; $("tabFlow").setAttribute("aria-selected", true); $("tabMem").setAttribute("aria-selected", false); $("flowView").hidden = false; $("memView").hidden = true; renderFlow(); };
 
 document.addEventListener("click", (e) => {
+  const tm = e.target.closest("[data-term]");
+  if (tm) { exam.run(tm.dataset.term); return; }
   const jB = e.target.closest("[data-jump]");
   if (jB) { const first = $("rail").querySelector(`[data-ex][data-part="${jB.dataset.jump}"]`); if (first) $("rail").scrollTo({ left: jB.offsetLeft - 8, behavior: reduceMotion() ? "auto" : "smooth" }); return; }
   const packB = e.target.closest("[data-pack]");
@@ -1394,5 +1450,5 @@ if (!store.get("tourSeen", false)) {
   $("tourGo").addEventListener("click", seen);
   $("tourNo").addEventListener("click", seen);
 }
-if (S.mode === "ex") openExercise(S.exId); else openFree();
+if (S.mode === "ex") openExercise(S.exId); else if (S.mode === "exam") openExam(); else openFree();
 setTimeout(verifyProgress, 1200);

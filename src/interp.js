@@ -503,11 +503,11 @@ class Interp {
         const words = [this.opts.program || "./a.out", ...(this.opts.argv || [])];
         const ptrs = words.map((w, k) => {
           const bytes = [...new TextEncoder().encode(String(w)), 0];
-          const b = this.mem.alloc("global", bytes.length, { name: `argv[${k}]`, type: arr(T.char, bytes.length) });
+          const b = this.mem.alloc("global", bytes.length, { name: `argv[${k}]`, label: `argv[${k}]`, type: arr(T.char, bytes.length) });
           bytes.forEach((x, j) => this.mem.rawWriteInt(b.addr + j, 1, BigInt(x)));
           return b.addr;
         });
-        const argv = this.mem.alloc("global", 8 * (ptrs.length + 1), { name: "argv", type: arr(ptr(T.char), ptrs.length + 1) });
+        const argv = this.mem.alloc("global", 8 * (ptrs.length + 1), { name: "argv", label: "argv (the array main gets)", type: arr(ptr(T.char), ptrs.length + 1) });
         ptrs.forEach((a, k) => this.mem.rawWriteInt(argv.addr + 8 * k, 8, BigInt(a)));
         this.mem.rawWriteInt(argv.addr + 8 * ptrs.length, 8, 0n);
         args.push(intv(words.length), { t: ptr(ptr(T.char)), v: argv.addr });

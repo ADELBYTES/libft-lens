@@ -1,0 +1,262 @@
+// The Exam 02 mode: a small terminal in the spirit of 42_examshell (practice
+// by level, or a real exam through levels 1 to 4 against the clock) next to
+// the editor, which holds ~/rendu/<subject>/<subject>.c. Grading compares the
+// student's program with the reference, case by case (see grader.js).
+
+import { EXAM02, EXAM_LEVELS, shellWords } from "./exam02.js";
+import { gradeJobs, gradeResult, expectedFile } from "./grader.js";
+import { assemble, compile } from "./program.js";
+import { fileCheck } from "./checks.js";
+
+const EXAM_MS = 3 * 60 * 60 * 1000;
+const RUN_MS = 8000;
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const pick = (list, not) => { const pool = list.filter((n) => n !== not); return pool[Math.floor(Math.random() * pool.length)] || list[0]; };
+const clock = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+
+// runs assembled programs off the page, with a watchdog for loops that never end
+function runJobs(jobs) {
+  return new Promise((resolve) => {
+    let w;
+    try { w = new Worker(new URL("./worker.js", import.meta.url), { type: "module" }); }
+    catch { resolve(null); return; }
+    const timer = setTimeout(() => { w.terminate(); resolve(null); }, RUN_MS);
+    w.onmessage = (ev) => { clearTimeout(timer); w.terminate(); resolve(ev.data.tests); };
+    w.onerror = () => { clearTimeout(timer); w.terminate(); resolve(null); };
+    w.postMessage({ id: "exam", tests: jobs });
+  });
+}
+
+// app: { store, load(name), code(), toFree(code, argvText) }
+export function createExam(app, $) {
+  const out = $("termOut"), input = $("termIn");
+  let st = app.store.get("exam:state", null) || { mode: null };
+  const save = () => app.store.set("exam:state", st);
+  const history = [];
+  let hpos = 0, busy = false, compiled = null, ticker = null;
+
+  const print = (text, cls = "") => {
+    const line = document.createElement("div");
+    line.className = "tl " + cls;
+    line.innerHTML = esc(text);
+    out.appendChild(line);
+    out.scrollTop = out.scrollHeight;
+  };
+  const printHtml = (html, cls = "") => { const d = document.createElement("div"); d.className = "tl " + cls; d.innerHTML = html; out.appendChild(d); out.scrollTop = out.scrollHeight; };
+  const left = () => (st.mode === "exam" ? EXAM_MS - (Date.now() - st.started) : null);
+
+  function bar() {
+    const b = $("examBar");
+    if (!st.mode || !st.name) { b.innerHTML = `<span class="eb-file">Exam Rank 02</span><span class="eb-meta">pick a mode in the terminal</span>`; return; }
+    const t = left();
+    b.innerHTML = `<span class="eb-file">~/rendu/${esc(st.name)}/${esc(expectedFile(st.name))}</span><span class="eb-meta">${st.mode === "exam" ? "Real exam" : "Practice"} · level ${st.level}${t != null ? ` · <b class="${t < 15 * 60000 ? "warn" : ""}">${clock(t)}</b>` : ""}</span><span class="eb-acts"><button class="mini" data-term="subject">Subject</button><button class="mini solid" data-term="grademe">Grade me</button></span>`;
+  }
+
+  function menu() {
+    print("Exam Rank 02 practice shell", "head");
+    print("  1   practice: choose a level, as many subjects as you like");
+    print("  2   real exam: levels 1 to 4 in a row, 3 hours, no visualizer");
+    print("Type 1 or 2. Type help for every command.", "muted");
+  }
+
+  function showSubject() {
+    const e = EXAM02[st.name];
+    print(`Subject: ${st.name}  (level ${st.level}, ${e.kind})`, "head");
+    print(e.subject, "subject");
+    const hs = Object.keys(e.headers);
+    if (hs.length) print(`Given header${hs.length > 1 ? "s" : ""}: ${hs.join(", ")} (#include it; it is provided).`, "muted");
+    print(`Write ~/rendu/${st.name}/${expectedFile(st.name)} in the editor, then type grademe.`, "muted");
+  }
+
+  function setSubject(level, name) {
+    st.level = level;
+    st.name = name;
+    compiled = null;
+    save();
+    app.load(name);
+    bar();
+    showSubject();
+  }
+
+  function start(mode, level = 1) {
+    st = { mode, level, name: null, started: Date.now(), passed: [], attempts: {} };
+    if (mode === "exam") print("The exam starts now: 3 hours, levels 1 to 4. Good luck.", "ok");
+    setSubject(level, pick(EXAM_LEVELS[level - 1]));
+    tick();
+  }
+
+  function tick() {
+    clearInterval(ticker);
+    if (st.mode !== "exam") return;
+    ticker = setInterval(() => {
+      bar();
+      if (left() <= 0) { clearInterval(ticker); print("Time is up. The exam is over.", "bad"); finish(); }
+    }, 1000);
+  }
+
+  function finish() {
+    if (!st.mode) { print("Nothing to finish.", "muted"); return; }
+    if (st.mode === "exam") print(`Exam finished: ${st.passed.length} of 4 levels passed, ${st.passed.length * 25} / 100.`, st.passed.length === 4 ? "ok" : "head");
+    else print("Practice finished.", "muted");
+    clearInterval(ticker);
+    st = { mode: null };
+    save();
+    bar();
+    menu();
+  }
+
+  async function grademe() {
+    if (!st.name) { print("Choose a mode first: type 1 or 2.", "muted"); return; }
+    if (st.mode === "exam" && left() <= 0) { print("Time is up.", "bad"); return; }
+    const name = st.name, code = app.code();
+    st.attempts[name] = (st.attempts[name] || 0) + 1;
+    save();
+    print(`Grading ${expectedFile(name)}…`, "muted");
+    const g = gradeJobs(name, code);
+    let r;
+    if (g.staticFail) r = { ok: false, msg: g.staticFail };
+    else {
+      busy = true;
+      const results = await runJobs(g.jobs);
+      busy = false;
+      r = results ? gradeResult(name, g, results) : { ok: false, msg: "Your program ran for too long (an endless loop?), so grading stopped." };
+    }
+    if (!r.ok) {
+      print("✗ FAILED", "bad big");
+      print(r.msg, "detail");
+      print(st.mode === "exam" ? "Fix it and type grademe again: same subject, same level." : "Fix it and grade again, or type next for another subject.", "muted");
+      return;
+    }
+    print("✓ PASSED", "ok big");
+    print(r.msg, "muted");
+    if (st.mode === "practice") { print(`Type next for another level ${st.level} subject, or level 1 to 4 to change level.`, "muted"); return; }
+    st.passed.push(st.level);
+    if (st.level === 4) { print("All four levels passed: 100 / 100.", "ok"); finish(); return; }
+    print(`Level ${st.level} passed. On to level ${st.level + 1}.`, "ok");
+    setSubject(st.level + 1, pick(EXAM_LEVELS[st.level]));
+  }
+
+  // cc: what the compiler would say, without running anything
+  function cc(args) {
+    if (!st.name) { print("No subject yet: type 1 or 2.", "muted"); return; }
+    const e = EXAM02[st.name], code = app.code(), file = expectedFile(st.name);
+    if (!args.some((a) => a.endsWith(".c"))) { print("cc: error: no input files", "bad"); return; }
+    let program;
+    try { program = compile(assemble({ code, files: e.headers })); }
+    catch (err) { print(`${file}:${err.line}: error: ${err.message}`, "bad"); compiled = null; return; }
+    const strict = ["-Wall", "-Wextra", "-Werror"].every((f) => args.includes(f));
+    const issues = fileCheck(program, code, { pack: null }).filter((x) => x.kind === "cc");
+    if (issues.length) {
+      for (const x of issues.slice(0, 5)) print(`${file}:${x.line}: ${strict ? "error" : "warning"}: ${x.msg}`, strict ? "bad" : "warn");
+      if (strict) { compiled = null; return; }
+    }
+    if (!program.items.some((it) => it.k === "func" && it.name === "main")) {
+      print(e.kind === "function" ? "undefined reference to `main'. (A function exercise has no main: write one to try it, but grademe uses its own.)" : "undefined reference to `main'", "bad");
+      compiled = null;
+      return;
+    }
+    compiled = code;
+    if (!strict) print("Compiled. The exam compiles with -Wall -Wextra -Werror: add them to be sure.", "muted");
+  }
+
+  async function aout(line) {
+    if (compiled == null) { print("bash: ./a.out: No such file or directory (compile first: cc -Wall -Wextra -Werror " + (st.name ? expectedFile(st.name) : "file.c") + ")", "bad"); return; }
+    if (compiled !== app.code()) print("(your file changed since cc: running the last compiled version)", "muted");
+    const catE = /\|\s*cat\s+-e\s*$/.test(line);
+    const argv = shellWords(line.replace(/^\s*\.\/a\.out/, "").replace(/\|.*$/, ""));
+    if (!argv) { print("bash: unexpected end of quoted string", "bad"); return; }
+    busy = true;
+    const res = await runJobs([{ ...assemble({ code: compiled, files: EXAM02[st.name].headers }), argv }]);
+    busy = false;
+    const r = res && res[0];
+    if (!r) { print("^C  (stopped: it ran for too long)", "bad"); return; }
+    // the last newline ends the output; the prompt comes back on its own line anyway
+    if (r.out) print((catE ? r.out.replace(/\n/g, "$\n") : r.out).replace(/\n$/, ""), "prog");
+    if (r.error) print(`Your program stopped: ${r.error}`, "bad");
+  }
+
+  const HELP = [
+    ["1, 2", "choose practice or the real exam"],
+    ["subject", "show the subject again (also: cat subject.txt)"],
+    ["grademe", "grade your file against the reference"],
+    ["cc -Wall -Wextra -Werror file.c", "compile-check your file"],
+    ["./a.out args | cat -e", "run it with arguments"],
+    ["status", "level, subject, attempts and time left"],
+    ["next / level N", "another subject / another level (practice)"],
+    ["lens args", "open your file in the visualizer (practice)"],
+    ["finish", "end the exam or the practice"],
+    ["clear", "clear the screen"],
+  ];
+
+  async function exec(raw) {
+    const line = raw.trim();
+    printHtml(`<span class="prompt">examshell&gt;</span> ${esc(line)}`, "cmd");
+    if (!line) return;
+    if (busy) { print("Still running the last command…", "muted"); return; }
+    const [cmd, ...rest] = shellWords(line) || [line];
+    if (!st.mode && (cmd === "1" || cmd === "2")) {
+      if (cmd === "2") { start("exam"); return; }
+      st = { mode: "pending" };
+      print("Which level? Type 1, 2, 3 or 4.", "head");
+      return;
+    }
+    if (st.mode === "pending" && /^[1-4]$/.test(cmd)) { start("practice", +cmd); return; }
+    switch (cmd) {
+      case "help": for (const [c, d] of HELP) printHtml(`<b>${esc(c)}</b><span class="muted"> · ${esc(d)}</span>`); return;
+      case "clear": out.innerHTML = ""; return;
+      case "subject": showSubjectOr(); return;
+      case "cat": if (/subject/.test(rest.join(" "))) showSubjectOr(); else if (st.name && rest[0] && rest[0].endsWith(".c")) print(app.code() || "(empty file)", "prog"); else print(`cat: ${rest[0] || ""}: No such file or directory`, "bad"); return;
+      case "grademe": case "test": await grademe(); return;
+      case "status": status(); return;
+      case "next":
+        if (st.mode !== "practice") { print(st.mode === "exam" ? "In the real exam you keep your subject until it passes." : "Choose a mode first: type 1 or 2.", "muted"); return; }
+        setSubject(st.level, pick(EXAM_LEVELS[st.level - 1], st.name)); return;
+      case "level":
+        if (st.mode !== "practice" || !/^[1-4]$/.test(rest[0] || "")) { print(st.mode === "practice" ? "Usage: level 1, 2, 3 or 4" : "Levels are chosen in practice mode.", "muted"); return; }
+        setSubject(+rest[0], pick(EXAM_LEVELS[+rest[0] - 1])); return;
+      case "finish": case "exit": case "quit": finish(); return;
+      case "menu": if (st.mode === "exam") { print("Type finish to end the exam first.", "muted"); return; } st = { mode: null }; save(); bar(); menu(); return;
+      case "cc": case "gcc": case "clang": cc(rest); return;
+      case "./a.out": await aout(line); return;
+      case "lens":
+        if (st.mode !== "practice") { print(st.mode === "exam" ? "Not during the real exam." : "Choose practice mode first.", "muted"); return; }
+        app.toFree(app.code(), line.replace(/^\s*lens\s*/, "")); return;
+      case "ls": print(st.name ? `rendu/${st.name}/${expectedFile(st.name)}    subjects/${st.name}/subject.txt` : "rendu/    subjects/", "prog"); return;
+      case "pwd": print("/home/student", "prog"); return;
+      case "cd": print("No need to move around: your file is open in the editor.", "muted"); return;
+      case "vim": case "vi": case "nano": case "emacs": case "code": print("Write in the editor: it saves as you type.", "muted"); return;
+      case "git": print("No git here: grademe reads the editor directly.", "muted"); return;
+      default: print(`${cmd}: command not found. Type help.`, "bad");
+    }
+  }
+
+  function showSubjectOr() { if (st.name) showSubject(); else print("No subject yet: type 1 or 2.", "muted"); }
+  function status() {
+    if (!st.mode || !st.name) { print("No exam running.", "muted"); return; }
+    print(`${st.mode === "exam" ? "Real exam" : "Practice"} · level ${st.level} · ${st.name}`, "head");
+    if (st.mode === "exam") print(`Time left: ${clock(left())} · levels passed: ${st.passed.length ? st.passed.join(", ") : "none"}`);
+    print(`Attempts on this subject: ${st.attempts[st.name] || 0}`, "muted");
+  }
+
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); const v = input.value; input.value = ""; if (v.trim()) { history.push(v); hpos = history.length; } exec(v); }
+    else if (ev.key === "ArrowUp") { ev.preventDefault(); if (hpos > 0) input.value = history[--hpos]; }
+    else if (ev.key === "ArrowDown") { ev.preventDefault(); hpos = Math.min(history.length, hpos + 1); input.value = history[hpos] || ""; }
+  });
+  $("term").addEventListener("click", (ev) => { if (!window.getSelection().toString() && ev.target.closest("#termOut, #term")) input.focus(); });
+
+  return {
+    // entering the tab: carry on where the student left off, or show the menu
+    enter() {
+      if (!out.childElementCount) {
+        if (st.mode && st.mode !== "pending" && st.name && EXAM02[st.name]) { print(`Welcome back. ${st.mode === "exam" ? `The exam is still running: ${clock(left())} left.` : "Your practice session is still open."}`, "head"); app.load(st.name); showSubject(); tick(); }
+        else { st = { mode: null }; menu(); }
+      } else if (st.name) app.load(st.name);
+      bar();
+      // on a phone, focusing would open the keyboard over the subject
+      if (matchMedia("(pointer: fine)").matches) input.focus();
+    },
+    run: exec, // for buttons
+    leave() { clearInterval(ticker); },
+  };
+}
