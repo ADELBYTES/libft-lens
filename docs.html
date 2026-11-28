@@ -33,6 +33,8 @@
     <a href="#checks">What is checked</a>
     <a href="#exam">Exam 02</a>
     <a href="#coach">Coach (local AI)</a>
+    <a href="#folder">Load your project</a>
+    <a href="#pushswap">push_swap</a>
     <a href="#bugs">Bugs it catches</a>
     <a href="#limits">Supported C and limits</a>
     <a href="#privacy">Privacy and your data</a>
@@ -151,6 +153,7 @@
         <dt>Prototype and allowed functions</dt><dd>Your prototype must match the subject exactly, and you may only call the functions the subject allows plus your own libft functions.</dd>
         <dt>Compiler</dt><dd>Problems that make <code>cc -Wall -Wextra -Werror</code> refuse your file: unused variables and parameters, a function called before it is declared (a project function needs its header, such as <code>#include "libft.h"</code>), and comparing signed with unsigned values.</dd>
         <dt>Subject rules</dt><dd>libft: no global variables, and helper functions must be <code>static</code>. get_next_line: no global variables, and your libft is not allowed (calls to it are flagged and not linked). ft_printf may use your libft.</dd>
+        <dt>Tester checks</dt><dd>Tests tagged <b>tester</b> check what community testers check before an evaluation: <code>malloc</code> asked for exactly the bytes needed (for <code>ft_strdup</code>, <code>ft_substr</code>, <code>ft_split</code>, <code>ft_itoa</code>, <code>ft_lstnew</code> and others), values outside 0 to 255 in the character functions, <code>size_t</code> overflow in <code>ft_calloc</code>, <code>SIZE_MAX</code> lengths, the sign traps of <code>ft_atoi</code>, more <code>ft_printf</code> values and get_next_line files around <code>BUFFER_SIZE</code>. They follow the checklists of Tripouille's testers, with our own inputs.</dd>
         <dt>Norm (partial)</dt><dd>Line length, trailing spaces, tabs for indentation and alignment, space after <code>if</code>/<code>while</code>/<code>return</code>, <code>return (value);</code>, no comments inside functions, at most 25 lines, 4 parameters, 5 variables and 5 functions, declarations at the top and not initialised, one declaration per line, no <code>for</code>.</dd>
       </dl>
       <p>An exercise is <b>complete</b> (a check mark on the rail) only when its mandatory tests pass <i>and</i> the prototype, allowed-function, compiler and subject checks are clean. Passing tests with a forbidden call, for example, is not complete. The partial Norm check is shown but does not block.</p>
@@ -166,8 +169,27 @@
         <dt><code>cc -Wall -Wextra -Werror file.c</code> and <code>./a.out args | cat -e</code></dt><dd>Compile-check your file and run it with your own arguments, as you would in the exam.</dd>
         <dt><code>status</code>, <code>finish</code>, <code>help</code></dt><dd>Where you are and how much time is left, end the session, and the list of commands.</dd>
         <dt><code>lens args</code></dt><dd>Practice only: opens your file in Free code with those arguments, so you can step through it in the visualizer.</dd>
+        <dt><code>tips</code> and <code>solution</code></dt><dd>Practice only: hints for the current subject, and its complete reference solution (type it twice: try on your own first).</dd>
+        <dt>The Subjects tab</dt><dd>All 56 subjects by level, each with its tips, its subject text, a button that shows the reference <code>.c</code> file, and <b>Practise this one</b>. Closed during a real exam.</dd>
       </dl>
       <p class="note-box">Subjects and reference solutions come from <a href="https://github.com/alexhiguera/Exam_Rank_02_42_School" rel="noopener">alexhiguera/Exam_Rank_02_42_School</a> (MIT). The exam flow follows <a href="https://github.com/terminal-42s/42_examshell" rel="noopener">terminal-42s/42_examshell</a>. The real exam may differ: practise here, but know the real rules for your campus.</p>
+    </section>
+
+    <section id="folder">
+      <h2>Load your project</h2>
+      <p><b>Load a project folder</b>, beside the search box, takes the folder of your libft, ft_printf or get_next_line, tells which project it is from its header, and matches your files to the exercises by name (<code>ft_split.c</code>, <code>libft.h</code>, <code>Makefile</code>…). Files that are not exercises here, such as a <code>main.c</code>, are listed and left out. Before anything changes, you see which saved code would be replaced. After importing, every test runs at once and a report lists each file, with its failing tests one click away. <b>Undo the import</b> puts your previous code back. Your files are read by the browser and never leave your computer.</p>
+    </section>
+
+    <section id="pushswap">
+      <h2>push_swap</h2>
+      <p>The <b>push_swap</b> tab, beside the three projects, is a simulator for subject v1.2 by monorall and amrelhaj. It shows both stacks moving operation by operation, the disorder score, and what the checker would answer (OK or KO).</p>
+      <ul>
+        <li><b>Example</b>: the subject's 12-operation example, a shorter answer and three numbers.</li>
+        <li><b>Selection, Chunk, Radix, Adaptive</b>: the four kinds of strategy the subject asks for, on your numbers or on 6, 100 or 500 random ones (100 or more are drawn as bars). Adaptive picks by disorder: below 0.2, between 0.2 and 0.5, and above.</li>
+        <li><b>Manual</b>: run any operation yourself.</li>
+        <li><b>Your output</b>: paste the operations your <code>push_swap</code> printed and replay them, with a <code>--bench</code>-style count of each operation and the subject's targets (under 700 operations for 100 numbers is excellent; under 5500 for 500).</li>
+      </ul>
+      <p>Numbers and operations are read the way <code>push_swap</code> and the checker read them: anything else is <code>Error</code>.</p>
     </section>
 
     <section id="coach">
@@ -247,6 +269,8 @@
             <li>Headers and Makefiles as exercises, checked like an evaluation</li>
             <li>Exam 02: a terminal with practice by level and a timed real exam, graded against a reference</li>
             <li>Coach: a chat with a model on your own computer (Ollama or any OpenAI-compatible server) that explains and asks, never writes code</li>
+            <li>Tester-style checks (exact malloc sizes and more) and loading a whole project folder</li>
+            <li>push_swap simulator (subject v1.2) and Exam 02 tips with the reference files</li>
             <li>Variadic functions, files and <code>read()</code>, static memory and <code>BUFFER_SIZE</code> in the visualiser</li>
             <li>Live runs, step-through memory and flow views, step animations</li>
             <li>Memory error and leak detection, malloc failure tests</li>
@@ -256,8 +280,7 @@
         <div class="lane">
           <h3><span class="tag next">Next</span> More projects</h3>
           <ul>
-            <li><b>Testers</b>: test cases from well-known community testers, and loading your whole project folder to run them.</li>
-            <li><b>push_swap</b>: the stacks animated, operation by operation.</li>
+            <li><b>push_swap from your C code</b>: run your own push_swap in the simulator, with your strategies' complexity measured.</li>
             <li><b>Coach in the browser</b>: a small model running fully in the page with WebGPU, for the website too.</li>
           </ul>
         </div>
