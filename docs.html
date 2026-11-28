@@ -32,6 +32,7 @@
     <a href="#stuck">Getting unstuck</a>
     <a href="#checks">What is checked</a>
     <a href="#exam">Exam 02</a>
+    <a href="#coach">Coach (local AI)</a>
     <a href="#bugs">Bugs it catches</a>
     <a href="#limits">Supported C and limits</a>
     <a href="#privacy">Privacy and your data</a>
@@ -169,6 +170,17 @@
       <p class="note-box">Subjects and reference solutions come from <a href="https://github.com/alexhiguera/Exam_Rank_02_42_School" rel="noopener">alexhiguera/Exam_Rank_02_42_School</a> (MIT). The exam flow follows <a href="https://github.com/terminal-42s/42_examshell" rel="noopener">terminal-42s/42_examshell</a>. The real exam may differ: practise here, but know the real rules for your campus.</p>
     </section>
 
+    <section id="coach">
+      <h2>Coach (local AI)</h2>
+      <p>The <b>Coach</b> tab, beside Memory and Flow, is a chat with a model that runs on your own computer. It sees your file, the test you are watching, the problems the checks found, and the step shown in the visualizer. It never sees the reference solution. It explains, points at lines and at what memory shows, and ends with a question. It does not write code. Every reply goes through a filter that takes out code and sentences that dictate the fix, in case the model forgets.</p>
+      <ol>
+        <li>Install <a href="https://ollama.com" rel="noopener">Ollama</a> and download a model, for example <code>ollama pull qwen3:8b</code> (about 5 GB) or <code>qwen2.5-coder:3b</code> for a smaller machine.</li>
+        <li>Start it: <code>ollama serve</code>.</li>
+        <li>Run libft Lens from its folder with <code>npm start</code> (or <code>python3 tools/serve.py 8080</code>) and open <code>http://localhost:8080</code>.</li>
+      </ol>
+      <p>Other local servers that speak the OpenAI API work too (LM Studio, llama.cpp, vLLM): <code>python3 tools/serve.py 8080 --llm http://127.0.0.1:1234</code>. The local server passes only two requests on to the model (the list of models and the chat), only from its own pages. The page itself still never connects anywhere else, which is why the coach is off on the website.</p>
+    </section>
+
     <section id="bugs">
       <h2>Bugs it catches</h2>
       <p>Each one stops the run at the exact line with an explanation in plain words:</p>
@@ -199,6 +211,7 @@
     <section id="privacy">
       <h2>Privacy and your data</h2>
       <p>Your code never leaves your computer. It runs in your browser, in a background worker. Your files, progress and settings are kept in this browser's local storage and nowhere else: clearing site data, or a private window, starts you fresh.</p>
+      <p>The coach is the one exception, and only when you run libft Lens yourself: when you ask it something, your file and what the visualizer shows go to the model server you started on your computer (or the one you named with <code>--llm</code>). Conversations are kept in the page only and disappear when you reload.</p>
       <p>Pass marks are rebuilt every time the app opens by re-running your saved code, so they always reflect what your code really does.</p>
       <p><button class="btn ghost" id="resetAll">Delete all my code and progress in this browser</button> <span id="resetMsg" class="muted"></span></p>
     </section>
@@ -233,6 +246,7 @@
             <li>ft_printf (v12.1) and get_next_line (v14.3, with its bonus), split file by file like a passed project</li>
             <li>Headers and Makefiles as exercises, checked like an evaluation</li>
             <li>Exam 02: a terminal with practice by level and a timed real exam, graded against a reference</li>
+            <li>Coach: a chat with a model on your own computer (Ollama or any OpenAI-compatible server) that explains and asks, never writes code</li>
             <li>Variadic functions, files and <code>read()</code>, static memory and <code>BUFFER_SIZE</code> in the visualiser</li>
             <li>Live runs, step-through memory and flow views, step animations</li>
             <li>Memory error and leak detection, malloc failure tests</li>
@@ -240,11 +254,11 @@
           </ul>
         </div>
         <div class="lane">
-          <h3><span class="tag next">Next</span> AI coach</h3>
+          <h3><span class="tag next">Next</span> More projects</h3>
           <ul>
-            <li><b>Chat box</b> beside the code to ask "why does this fail?" in your own words.</li>
-            <li><b>Local LLM plug</b>: connect a model running on your own machine (Ollama or any OpenAI-compatible local server), or run a small model such as Qwen2.5-Coder fully in the browser with WebGPU. Nothing is sent to a cloud.</li>
-            <li><b>Guardrails</b>: the coach only sees what the interpreter proved (the failing test, the error, the trace) and never the reference solution. Its replies are filtered so they contain questions and explanations, not code, and it follows the same reveal levels as the steps.</li>
+            <li><b>Testers</b>: test cases from well-known community testers, and loading your whole project folder to run them.</li>
+            <li><b>push_swap</b>: the stacks animated, operation by operation.</li>
+            <li><b>Coach in the browser</b>: a small model running fully in the page with WebGPU, for the website too.</li>
           </ul>
         </div>
         <div class="lane">

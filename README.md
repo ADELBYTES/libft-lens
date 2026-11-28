@@ -93,6 +93,10 @@ The app stops at the exact line, with a plain explanation, when your code reads 
 
 There is also a **Free code** mode: paste any C program with a `main`, type its arguments above the editor, and watch it run.
 
+### A coach on your own computer
+
+Run libft Lens locally with a model from [Ollama](https://ollama.com) (`ollama pull qwen3:8b`, `ollama serve`, then `npm start`) and the **Coach** tab answers questions about your code. It sees your file, the failing test and the visualizer step, never the reference solution. It explains and asks, and a filter takes code out of its replies. Other OpenAI-compatible servers work too: `python3 tools/serve.py 8080 --llm http://127.0.0.1:1234`.
+
 ### Exam 02 practice
 
 The **Exam 02** tab works like an exam shell: a terminal beside the editor, with the 56 Exam Rank 02 subjects in four levels.
@@ -123,7 +127,7 @@ The **Exam 02** tab works like an exam shell: a terminal beside the editor, with
 
 - **A C interpreter written from scratch** in plain JavaScript (lexer, preprocessor, parser and tracing interpreter, about 2,000 lines). It models a 64-bit process byte by byte, which is what lets it catch memory bugs at the exact line and draw every step.
 - **No dependencies and no build step.** About 7,900 lines of hand-written HTML, CSS and JavaScript, served as static files.
-- **Content checked by its own tests.** 158 automated tests. All 56 Exam 02 references pass their own grading. For all 56 project exercises (C files, headers and Makefiles) they prove that the reference solution passes every test, compiles cleanly, follows the Norm and the subject's rules, and does not leak when `malloc` fails, and that every starter fails until the student writes code.
+- **Content checked by its own tests.** 168 automated tests. All 56 Exam 02 references pass their own grading. For all 56 project exercises (C files, headers and Makefiles) they prove that the reference solution passes every test, compiles cleanly, follows the Norm and the subject's rules, and does not leak when `malloc` fails, and that every starter fails until the student writes code.
 - **A small `make` of its own.** Makefiles are read and run against an in-memory file list (variables, pattern rules, `$@ $< $^`, `.PHONY`), which is how relinking and `clean`/`fclean` are checked without a shell.
 - **Responsive under load.** Student code runs in a Web Worker with step, output and allocation limits and a watchdog, so an infinite loop never freezes the page.
 - **Animation without a framework.** Memory changes animate with a measure-then-animate (FLIP) approach on stable keys; pointer arrows interpolate between old and new targets.
@@ -147,6 +151,7 @@ The interpreter keeps one flat byte array with a `NULL` page, red zones between 
 | `src/program.js`, `src/worker.js` | Linking whole files, headers and test drivers; running off the main thread |
 | `src/project.js`, `src/projectfiles.js`, `src/make.js` | Exercises as project files; header and Makefile checks; the `make` simulator |
 | `src/exam02.js`, `src/grader.js`, `src/exam.js` | Exam 02 subjects and references; grading against the reference; the terminal |
+| `src/coachcore.js`, `src/coach.js` | The coach's rules, context and code filter; the chat tab (through the `/llm/` proxy in `tools/serve.py`) |
 | `src/checks.js` | Prototype, forbidden-function, compiler, subject and Norm checks |
 | `src/libft.js`, `src/packs.js`, `src/exercises.js`, `src/blocks.js` | Subjects, test drivers, hints, reference solutions with hidden steps |
 | `src/flow.js`, `src/app.js` | Flowchart graph; the UI |
@@ -161,11 +166,11 @@ npm test
 
 ### Privacy and security
 
-Your code never leaves your computer: it runs in your browser, and files and progress live in local storage only. Pages ship a strict Content-Security-Policy and send no referrer; your C is interpreted, never run as JavaScript, and every value shown on screen is escaped. The reference solutions ship with the page so the step reveals work without a server: it is a learning tool, not an exam. Found a security issue? Please open a private security advisory rather than a public issue.
+Your code never leaves your computer: it runs in your browser, and files and progress live in local storage only. The coach, which only works when you run libft Lens yourself, sends your file to the model server on your own computer (or the one you name with `--llm`), and nowhere else. Pages ship a strict Content-Security-Policy and send no referrer; your C is interpreted, never run as JavaScript, and every value shown on screen is escaped. The reference solutions ship with the page so the step reveals work without a server: it is a learning tool, not an exam. Found a security issue? Please open a private security advisory rather than a public issue.
 
 ### Roadmap
 
-Next: an AI coach in a chat box beside your code, running on your own machine (Ollama, any OpenAI-compatible local server, or a small model in the browser). It will only see what the interpreter proved, never the reference solution, and will answer with questions and explanations rather than code. Later: a C Piscine pack, the ft_printf bonus flags, more of the C language, progress export, offline install and translations. Details in the [roadmap](https://adelbytes.github.io/libft-lens/docs.html#roadmap).
+Next: test cases from community testers with whole-folder loading, a push_swap pack, and the coach running in the browser with WebGPU. Later: a C Piscine pack, the ft_printf bonus flags, more of the C language, progress export, offline install and translations. Details in the [roadmap](https://adelbytes.github.io/libft-lens/docs.html#roadmap).
 
 ### Contributing
 
