@@ -588,3 +588,21 @@ body[data-mode="ps"] main.grid, body[data-mode="ps"] .mviews, body[data-mode="ps
 .t-detail .link { color: #79c0ff; margin-left: 6px; }
 .t-sum { margin-top: 10px; font-weight: 700; } .t-sum.ok { color: #7ee787; } .t-sum.ko { color: #ff7b72; }
 @media (max-width: 600px) { .t-line { grid-template-columns: 1fr; } }
+
+/* Exam 02: the repository as a file selector */
+.ex-browse { grid-template-columns: minmax(190px, 230px) minmax(0, 1fr); align-items: start; }
+.fx-tree { position: sticky; top: 0; max-height: min(74vh, 720px); overflow-y: auto; font-family: var(--font-code); font-size: 12.5px; border-right: 1px solid var(--line); padding-right: 8px; }
+.fx-root { font-weight: 700; margin-bottom: 4px; color: var(--muted); }
+.fx-tree ul { list-style: none; margin: 0; padding-left: 12px; }
+.fx-tree > ul { padding-left: 0; }
+.fx-dir, .fx-file { all: unset; display: block; cursor: pointer; padding: 2px 6px; border-radius: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-dir { font-weight: 600; }
+.fx-dir:hover, .fx-file:hover { background: var(--soft); }
+.fx-file { color: var(--muted); }
+.fx-file.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.fx-dir:focus-visible, .fx-file:focus-visible { outline: 2px solid var(--accent); }
+.fx-view { min-width: 0; }
+.fx-path { font-family: var(--font-code); font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.fx-tips { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; background: var(--soft); }
+.fx-warn { font-size: 13px; color: var(--warn, #b7791f); margin: 0 0 8px; }
+@media (max-width: 700px) { .ex-browse { grid-template-columns: minmax(0, 1fr); } .fx-tree { position: static; max-height: 260px; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 8px; } }

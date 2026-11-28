@@ -5,6 +5,7 @@
 
 import { EXAM02, EXAM_LEVELS, shellWords } from "./exam02.js";
 import { EXAM_TIPS } from "./exam02tips.js";
+import { EXAM02_ES } from "./exam02es.js";
 import { gradeJobs, gradeResult, expectedFile } from "./grader.js";
 import { assemble, compile } from "./program.js";
 import { fileCheck } from "./checks.js";
@@ -34,7 +35,7 @@ export function createExam(app, $) {
   let st = app.store.get("exam:state", null) || { mode: null };
   const save = () => app.store.set("exam:state", st);
   const history = [];
-  let hpos = 0, busy = false, compiled = null, ticker = null, askedSolution = null, browsing = null, shownCode = new Set();
+  let hpos = 0, busy = false, compiled = null, ticker = null, askedSolution = null;
 
   const print = (text, cls = "") => {
     const line = document.createElement("div");
@@ -266,30 +267,51 @@ export function createExam(app, $) {
     else if (matchMedia("(pointer: fine)").matches) input.focus();
   }
 
+  // the Subjects tab: the exercises laid out like alexhiguera's repository,
+  // Level_N/<exercise>/<files>, with a viewer for the file you pick
+  const levelDir = (name) => `Level_${EXAM02[name].level}`;
+  const filesOf = (name) => [`${name}.c`, ...Object.keys(EXAM02[name].headers), "README.md", "spanish.md"]
+    .sort((x, y) => x.localeCompare(y, undefined, { sensitivity: "base" }));
+  const openDirs = new Set();
+  let picked = null; // { name, file }
+
   function renderBrowse() {
     const box = $("examBrowse");
     if (st.mode === "exam") { box.innerHTML = `<p class="muted pad">The subjects and their solutions stay closed during the real exam. Type finish in the terminal to end it.</p>`; return; }
-    const name = browsing || st.name || EXAM_LEVELS[0][0];
-    const e = EXAM02[name];
-    const list = EXAM_LEVELS.map((names, k) => `<div class="eb-level"><h3>Level ${k + 1}</h3><div class="eb-names">${names.map((n) => `<button class="chip-btn${n === name ? " on" : ""}" data-browse="${n}">${n}</button>`).join("")}</div></div>`).join("");
-    const shown = shownCode.has(name);
-    box.innerHTML = `<div class="eb-list">${list}</div>
-      <div class="eb-detail">
-        <div class="eb-head"><h3>${esc(name)}</h3><span class="muted">level ${e.level} · ${e.kind} · ${esc(expectedFile(name))}</span><button class="mini solid" data-practise="${name}">Practise this one</button></div>
-        <h4>Tips</h4><ul class="eb-tips">${(EXAM_TIPS[name] || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
-        <h4>Subject</h4><pre class="eb-pre">${esc(e.subject)}</pre>
-        <h4>Reference solution</h4>
-        ${shown ? `<pre class="eb-pre code">${esc(e.solution)}</pre><p class="muted small">By alexhiguera, from <a href="https://github.com/alexhiguera/Exam_Rank_02_42_School" rel="noopener">Exam_Rank_02_42_School</a> (MIT).</p>` : `<p class="muted small">Try it yourself first: grade it, read the tips, then compare.</p><button class="mini" data-reveal-sol="${name}">Show the reference solution</button>`}
-      </div>`;
+    if (!picked) { const name = st.name || EXAM_LEVELS[0][0]; picked = { name, file: "README.md" }; openDirs.add(levelDir(name)); openDirs.add(name); }
+    const tree = EXAM_LEVELS.map((names, k) => {
+      const lv = `Level_${k + 1}`, open = openDirs.has(lv);
+      let h = `<li><button class="fx-dir" data-dir="${lv}" aria-expanded="${open}">${open ? "▾" : "▸"} ${lv}/ <span class="muted">${names.length}</span></button>`;
+      if (open) h += `<ul>${names.map((n) => {
+        const o = openDirs.has(n);
+        return `<li><button class="fx-dir" data-dir="${n}" aria-expanded="${o}">${o ? "▾" : "▸"} ${n}/</button>${o ? `<ul>${filesOf(n).map((f) => `<li><button class="fx-file${picked.name === n && picked.file === f ? " on" : ""}" data-fx="${n}" data-file="${esc(f)}">${esc(f)}</button></li>`).join("")}</ul>` : ""}</li>`;
+      }).join("")}</ul>`;
+      return h + "</li>";
+    }).join("");
+    box.innerHTML = `<nav class="fx-tree" aria-label="Exam_Rank_02_42_School"><div class="fx-root">Exam_Rank_02_42_School/</div><ul>${tree}</ul></nav><div class="fx-view">${viewer()}</div>`;
+  }
+
+  function viewer() {
+    const { name, file } = picked, e = EXAM02[name];
+    let body;
+    if (file === "README.md") body = `<h4>Subject</h4><pre class="eb-pre">${esc(e.subject)}</pre>`;
+    else if (file === "spanish.md") body = `<h4>Enunciado (en español)</h4><pre class="eb-pre">${esc(EXAM02_ES[name] || "")}</pre>`;
+    else if (file.endsWith(".h")) body = `<p class="muted small">Given with the subject: include it in your file.</p><pre class="eb-pre code">${esc(e.headers[file])}</pre>`;
+    else body = `<p class="fx-warn">The reference solution. Try the subject on your own first: grade it, read the tips, then compare.</p><pre class="eb-pre code">${esc(e.solution)}</pre>`;
+    return `<div class="fx-path">${levelDir(name)} / ${esc(name)} / <b>${esc(file)}</b></div>
+      <div class="fx-tips"><div class="eb-head"><h3>${esc(name)}</h3><span class="muted">level ${e.level} · ${e.kind}</span><button class="mini solid" data-practise="${name}">Practise this one</button></div>
+      <ul class="eb-tips">${(EXAM_TIPS[name] || []).map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>
+      ${body}
+      <p class="muted small">From <a href="https://github.com/alexhiguera/Exam_Rank_02_42_School" rel="noopener">alexhiguera/Exam_Rank_02_42_School</a> (MIT). Tips by libft Lens.</p>`;
   }
 
   $("exTabTerm").addEventListener("click", () => showBrowse(false));
   $("exTabBrowse").addEventListener("click", () => showBrowse(true));
   $("examBrowse").addEventListener("click", (ev) => {
-    const b = ev.target.closest("[data-browse]");
-    if (b) { browsing = b.dataset.browse; renderBrowse(); return; }
-    const r = ev.target.closest("[data-reveal-sol]");
-    if (r) { shownCode.add(r.dataset.revealSol); renderBrowse(); return; }
+    const d = ev.target.closest("[data-dir]");
+    if (d) { const k = d.dataset.dir; if (openDirs.has(k)) openDirs.delete(k); else openDirs.add(k); renderBrowse(); return; }
+    const f = ev.target.closest("[data-fx]");
+    if (f) { picked = { name: f.dataset.fx, file: f.dataset.file }; renderBrowse(); $("examBrowse").querySelector(".fx-view").scrollTop = 0; return; }
     const p = ev.target.closest("[data-practise]");
     if (p) {
       const n = p.dataset.practise;
