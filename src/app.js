@@ -10,6 +10,7 @@ import { makeDryRun } from "./projectfiles.js";
 import { typeName } from "./types.js";
 import { createExam } from "./exam.js";
 import { createCoach } from "./coach.js";
+import { createPushSwap } from "./pushswap.js";
 import { shellWords } from "./exam02.js";
 import { assemble, compile, labelsOf, testLine } from "./program.js";
 import { summarize } from "./worker.js";
@@ -961,13 +962,14 @@ function renderFlow(anim = false) {
 
 function renderRail() {
   const nav = $("railNav"), rail = $("rail");
-  nav.hidden = S.mode !== "ex";
+  nav.hidden = S.mode !== "ex" && S.mode !== "ps";
   if (nav.hidden) return;
   const pack = packOf(S.exId);
   $("packs").innerHTML = Object.entries(PACKS).map(([id, p]) => {
     const done = p.order.filter((n) => S.status[n] === "pass").length;
-    return `<button role="tab" data-pack="${id}" aria-selected="${id === pack}">${esc(p.title)} <span class="pk-count">${done}/${p.order.length}</span></button>`;
-  }).join("");
+    return `<button role="tab" data-pack="${id}" aria-selected="${S.mode === "ex" && id === pack}">${esc(p.title)} <span class="pk-count">${done}/${p.order.length}</span></button>`;
+  }).join("") + `<button role="tab" id="packPs" aria-selected="${S.mode === "ps"}">push_swap <span class="pk-count">sim</span></button>`;
+  if (S.mode === "ps") return;
   let h = "", part = null;
   PACKS[pack].order.forEach((n, i) => {
     const p = partOf(n);
@@ -1230,7 +1232,8 @@ function renderStep(scroll = true, anim = false) {
 function renderAll() {
   document.body.dataset.mode = S.mode;
   document.body.dataset.kind = S.mode === "ex" ? kindOf(S.exId) : "c";
-  $("modeEx").setAttribute("aria-selected", S.mode === "ex");
+  $("modeEx").setAttribute("aria-selected", S.mode === "ex" || S.mode === "ps");
+  $("psView").hidden = S.mode !== "ps";
   $("modeFree").setAttribute("aria-selected", S.mode === "free");
   $("modeExam").setAttribute("aria-selected", S.mode === "exam");
   $("sampleWrap").hidden = S.mode !== "free";
@@ -1268,6 +1271,7 @@ function setCode(code) {
 function openExercise(id) {
   stop();
   exam.leave();
+  pushswap.hide();
   queueMicrotask(() => coach.switched());
   S.mode = "ex"; S.exId = id; S.resetArmed = false;
   store.set("mode", "ex"); store.set("ex", id); store.set("packEx:" + packOf(id), id);
@@ -1281,6 +1285,7 @@ function openExercise(id) {
 function openFree() {
   stop();
   exam.leave();
+  pushswap.hide();
   S.mode = "free"; store.set("mode", "free");
   S.trace = null; S.cursorLine = 1; S.follow = false;
   ta.value = S.code = loadCode();
@@ -1311,8 +1316,21 @@ const exam = createExam({
   },
 }, $);
 
+/* ---------------- push_swap: the simulator tab ---------------- */
+
+const pushswap = createPushSwap($("psView"), store);
+function openPushSwap() {
+  stop();
+  exam.leave();
+  S.mode = "ps"; store.set("mode", "ps");
+  S.trace = null;
+  renderAll();
+  pushswap.show();
+}
+
 function openExam() {
   stop();
+  pushswap.hide();
   S.mode = "exam"; store.set("mode", "exam");
   S.trace = null; S.live = null; S.cursorLine = 1; S.follow = false;
   document.body.dataset.mview = "code";
@@ -1374,6 +1392,8 @@ function coachInfo() {
 const coach = createCoach({ store, info: coachInfo, key: () => (S.mode === "ex" ? S.exId : "free") }, $);
 
 document.addEventListener("click", (e) => {
+  if (e.target.closest("#packPs")) { openPushSwap(); return; }
+  if (e.target.closest("#psView")) return; // the simulator handles its own clicks
   const tm = e.target.closest("[data-term]");
   if (tm) { exam.run(tm.dataset.term); return; }
   const jB = e.target.closest("[data-jump]");
@@ -1490,5 +1510,5 @@ if (!store.get("tourSeen", false)) {
   $("tourGo").addEventListener("click", seen);
   $("tourNo").addEventListener("click", seen);
 }
-if (S.mode === "ex") openExercise(S.exId); else if (S.mode === "exam") openExam(); else openFree();
+if (S.mode === "ex") openExercise(S.exId); else if (S.mode === "exam") openExam(); else if (S.mode === "ps") openPushSwap(); else openFree();
 setTimeout(verifyProgress, 1200);
