@@ -81,9 +81,11 @@ A few tips that make it stick:
 
 | Project | Exercises | What the visuals show you |
 |---|---|---|
-| **libft** (subject v19.3) | All 43 functions, Part 1, Part 2 and the bonus lists | Strings byte by byte, `'\0'`, pointers into arrays, `malloc` blocks, linked-list nodes |
-| **ft_printf** (v12.1) | 5 helpers, then `ft_printf` | The `...` arguments and which one the next `va_arg` takes; output compared with the real `printf` |
-| **get_next_line** (v14.3) | 5 helpers, then `get_next_line`, plus bonus tests | The file with a read cursor, each `read()` filling your buffer, and the `static` stash surviving between calls |
+| **libft** (subject v19.3) | `libft.h`, the `Makefile`, then all 43 functions: Part 1, Part 2 and the bonus lists | Strings byte by byte, `'\0'`, pointers into arrays, `malloc` blocks, linked-list nodes |
+| **ft_printf** (v12.1) | `ft_printf.h`, `ft_print_chars.c`, `ft_print_numbers.c`, `ft_print_hex.c`, `ft_printf.c` and the `Makefile` | The `...` arguments and which one the next `va_arg` takes; output compared with the real `printf` |
+| **get_next_line** (v14.3) | `get_next_line.h`, `get_next_line_utils.c`, `get_next_line.c`, then the bonus: `get_next_line_bonus.h` and `get_next_line_bonus.c` | The file with a read cursor, each `read()` filling your buffer, and the `static` state surviving between calls |
+
+The exercises follow a real project that passed, file by file. You write the header and the Makefile too. The Makefile is checked like an evaluation: the rules, the flags, every file compiled and no relinking. The Output panel shows what `make` would print. Until your header passes its checks, your other files use the built-in one, so a typo in it never blocks you.
 
 Each exercise is checked like an evaluation: tests from the subject and the man pages (empty strings, overlapping memory, `INT_MIN`, `BUFFER_SIZE` from 1 to 9999, `malloc` failing), plus the prototype, forbidden functions, what `cc -Wall -Wextra -Werror` would refuse, the subject's rules and a partial Norm.
 
@@ -101,7 +103,7 @@ There is also a **Free code** mode: paste any C program with a `main` and watch 
 
 **Can I use my own code from my repo?** Yes: paste a function into its exercise, or a whole program into Free code.
 
-**What C does it understand?** Integers, pointers, arrays, structs, function pointers, variadic functions (`va_list`), `static`, `#define` and `#ifndef`, `malloc`/`free`, `write`, `read` and in-memory files. Not yet: `float`, `union`, `enum`, `switch`, `goto` and macros with arguments.
+**What C does it understand?** Integers, pointers, arrays, structs, function pointers, variadic functions (`va_list`), `static`, `#define`, `#ifndef` and `#include` of your project's headers, `malloc`/`free`, `write`, `read` and in-memory files. Not yet: `float`, `union`, `enum`, `switch`, `goto` and macros with arguments.
 
 **I found a bug or a wrong test.** Please [open an issue](https://github.com/ADELBYTES/libft-lens/issues) with the code that shows it.
 
@@ -111,7 +113,8 @@ There is also a **Free code** mode: paste any C program with a `main` and watch 
 
 - **A C interpreter written from scratch** in plain JavaScript (lexer, preprocessor, parser and tracing interpreter, about 2,000 lines). It models a 64-bit process byte by byte, which is what lets it catch memory bugs at the exact line and draw every step.
 - **No dependencies and no build step.** About 7,900 lines of hand-written HTML, CSS and JavaScript, served as static files.
-- **Content checked by its own tests.** 66 automated tests. For all 55 exercises they prove that the reference solution passes every test, compiles cleanly, follows the Norm and the subject's rules, and does not leak when `malloc` fails, and that every starter fails until the student writes code.
+- **Content checked by its own tests.** 92 automated tests. For all 56 exercises (C files, headers and Makefiles) they prove that the reference solution passes every test, compiles cleanly, follows the Norm and the subject's rules, and does not leak when `malloc` fails, and that every starter fails until the student writes code.
+- **A small `make` of its own.** Makefiles are read and run against an in-memory file list (variables, pattern rules, `$@ $< $^`, `.PHONY`), which is how relinking and `clean`/`fclean` are checked without a shell.
 - **Responsive under load.** Student code runs in a Web Worker with step, output and allocation limits and a watchdog, so an infinite loop never freezes the page.
 - **Animation without a framework.** Memory changes animate with a measure-then-animate (FLIP) approach on stable keys; pointer arrows interpolate between old and new targets.
 - **Secure by default.** Strict Content-Security-Policy, no outgoing connections, everything escaped, and progress rebuilt from code on every load so it cannot be faked.
@@ -131,7 +134,8 @@ The interpreter keeps one flat byte array with a `NULL` page, red zones between 
 |---|---|
 | `src/lexer.js`, `src/parser.js`, `src/types.js` | C subset to AST with statement ids; preprocessor; LP64 type model |
 | `src/interp.js` | Tracing interpreter, memory model, built-in libc and files, bug detection |
-| `src/program.js`, `src/worker.js` | Linking functions and test drivers; running off the main thread |
+| `src/program.js`, `src/worker.js` | Linking whole files, headers and test drivers; running off the main thread |
+| `src/project.js`, `src/projectfiles.js`, `src/make.js` | Exercises as project files; header and Makefile checks; the `make` simulator |
 | `src/checks.js` | Prototype, forbidden-function, compiler, subject and Norm checks |
 | `src/libft.js`, `src/packs.js`, `src/exercises.js`, `src/blocks.js` | Subjects, test drivers, hints, reference solutions with hidden steps |
 | `src/flow.js`, `src/app.js` | Flowchart graph; the UI |

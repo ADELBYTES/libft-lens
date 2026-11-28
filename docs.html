@@ -50,7 +50,7 @@
         <li>
           <h3>Pick a project and a function</h3>
           <p>Choose <b>libft</b>, <b>ft_printf</b> or <b>get_next_line</b>, then a function on the rail. libft runs from easy to hard, so <code>ft_isalpha</code> is a good first step; this tour uses <code>ft_strlen</code>. Type in the search box to jump to any function.</p>
-          <figure><picture><source srcset="media/tour/1-pick-dark.png" media="(prefers-color-scheme: dark)"><img src="media/tour/1-pick-light.png" alt="The top of the app: Exercises and Free code, the projects libft, ft_printf and get_next_line, a search box, and the exercise rail with ft_strlen selected" width="760" height="102" loading="lazy"></picture></figure>
+          <figure><picture><source srcset="media/tour/1-pick-dark.png" media="(prefers-color-scheme: dark)"><img src="media/tour/1-pick-light.png" alt="The top of the app: Exercises and Free code, the projects libft, ft_printf and get_next_line, a search box, and the exercise rail, which starts with the project files libft.h and Makefile" width="760" height="102" loading="lazy"></picture></figure>
         </li>
         <li>
           <h3>Read what is asked</h3>
@@ -101,7 +101,7 @@
         <dt>Tests</dt><dd>Click a test to make it the one that runs and that the memory view shows. A failing test leads with one plain sentence; the raw output is under Details. As soon as you edit, results are marked outdated until your code runs again.</dd>
         <dt>Trace context</dt><dd>Above the step controls: which test is running, which call of your function you are watching (with its input, such as <code>'m' (109)</code>), and whether that call's check passed. Playback opens on the first failing call; <b>Start this call</b> and <b>Next call</b> move between calls.</dd>
         <dt>Step controls</dt><dd>First, back, play, next, last, and a slider. The sentence under them says what the last line did and what runs next.</dd>
-        <dt>Memory and Flow</dt><dd>Two views of the same moment. Memory shows variables and bytes; Flow shows the function as a flowchart with the line about to run highlighted and a count of how often each line ran.</dd>
+        <dt>Memory and Flow</dt><dd>Two views of the same moment. Memory shows variables and bytes; Flow shows the function as an outline, indented like the code, with the line about to run highlighted, the jump just made, what a condition decided, and how often each line ran.</dd>
         <dt>Free code</dt><dd>A mode for any C in the <a href="#limits">supported subset</a>: paste a program with a <code>main</code>, or load an example.</dd>
         <dt>On a phone</dt><dd>The page splits into <b>Code</b>, <b>Tests</b> and <b>Visualize</b> views, with your test score always visible on the Tests button.</dd>
       </dl>
@@ -142,10 +142,12 @@
     <section id="checks">
       <h2>What is checked</h2>
       <dl>
-        <dt>Behaviour</dt><dd>Each exercise has tests from the subject and the man pages. ft_printf is compared character by character with the real <code>printf</code>, return value included (a NULL <code>%p</code> may print <code>(nil)</code> or <code>0x0</code>). get_next_line is tested with several <code>BUFFER_SIZE</code> values (1, 2, 3, 4, 42, 9999), files with and without a final newline, empty files, standard input and bad file descriptors; the bonus tests (several files at once) are optional and marked as bonus. including edge cases (empty strings, overlapping memory, <code>INT_MIN</code>, size 0). Functions that allocate are also tested with <code>malloc</code> failing: they must return <code>NULL</code> and free everything they already allocated.</dd>
+        <dt>Behaviour</dt><dd>Each exercise has tests from the subject and the man pages, including edge cases (empty strings, overlapping memory, <code>INT_MIN</code>, size 0). ft_printf is compared character by character with the real <code>printf</code>, return value included (a NULL <code>%p</code> may print <code>(nil)</code> or <code>0x0</code>). get_next_line is tested with several <code>BUFFER_SIZE</code> values (1, 2, 3, 4, 42, 9999), files with and without a final newline, empty files, standard input and bad file descriptors; its bonus (several files at once) is an exercise of its own. Functions that allocate are also tested with <code>malloc</code> failing: they must return <code>NULL</code> and free everything they already allocated.</dd>
+        <dt>Headers</dt><dd>An include guard named after the file (<code>LIBFT_H</code>), preprocessor lines indented inside it, every prototype exactly as in the subject, the types the exercises use (<code>t_list</code>, <code>t_gnl</code>), no function bodies, and the Norm's layout. Until your header passes, your other files use the built-in one.</dd>
+        <dt>Makefile</dt><dd>The rules <code>$(NAME)</code>, <code>all</code>, <code>clean</code>, <code>fclean</code> and <code>re</code>; <code>cc</code> with <code>-Wall -Wextra -Werror</code>; every file of the project compiled; the library made with <code>ar</code>; no wildcards; no relinking on a second <code>make</code>; <code>.PHONY</code>. The Output panel shows what <code>make</code> would print, run twice.</dd>
         <dt>Memory</dt><dd>Every test fails on a memory error or a leak, even when the result is right. The subject gives 0 for a crash or a leak.</dd>
         <dt>Prototype and allowed functions</dt><dd>Your prototype must match the subject exactly, and you may only call the functions the subject allows plus your own libft functions.</dd>
-        <dt>Compiler</dt><dd>Problems that make <code>cc -Wall -Wextra -Werror</code> refuse your file: unused variables and parameters, a function called before it is declared, and comparing signed with unsigned values.</dd>
+        <dt>Compiler</dt><dd>Problems that make <code>cc -Wall -Wextra -Werror</code> refuse your file: unused variables and parameters, a function called before it is declared (a project function needs its header, such as <code>#include "libft.h"</code>), and comparing signed with unsigned values.</dd>
         <dt>Subject rules</dt><dd>libft: no global variables, and helper functions must be <code>static</code>. get_next_line: no global variables, and your libft is not allowed (calls to it are flagged and not linked). ft_printf may use your libft.</dd>
         <dt>Norm (partial)</dt><dd>Line length, trailing spaces, tabs for indentation and alignment, space after <code>if</code>/<code>while</code>/<code>return</code>, <code>return (value);</code>, no comments inside functions, at most 25 lines, 4 parameters, 5 variables and 5 functions, declarations at the top and not initialised, one declaration per line, no <code>for</code>.</dd>
       </dl>
@@ -214,7 +216,8 @@
           <h3><span class="tag now">Now</span> Shipped</h3>
           <ul>
             <li>All 43 libft functions from subject v19.3, with tests, hints and step reveals</li>
-            <li>ft_printf (v12.1) and get_next_line (v14.3, with bonus tests), split into steps</li>
+            <li>ft_printf (v12.1) and get_next_line (v14.3, with its bonus), split file by file like a passed project</li>
+            <li>Headers and Makefiles as exercises, checked like an evaluation</li>
             <li>Variadic functions, files and <code>read()</code>, static memory and <code>BUFFER_SIZE</code> in the visualiser</li>
             <li>Live runs, step-through memory and flow views, step animations</li>
             <li>Memory error and leak detection, malloc failure tests</li>
