@@ -31,6 +31,7 @@
     <a href="#memory">Reading memory</a>
     <a href="#stuck">Getting unstuck</a>
     <a href="#checks">What is checked</a>
+    <a href="#exam">Exam 02</a>
     <a href="#bugs">Bugs it catches</a>
     <a href="#limits">Supported C and limits</a>
     <a href="#privacy">Privacy and your data</a>
@@ -102,7 +103,7 @@
         <dt>Trace context</dt><dd>Above the step controls: which test is running, which call of your function you are watching (with its input, such as <code>'m' (109)</code>), and whether that call's check passed. Playback opens on the first failing call; <b>Start this call</b> and <b>Next call</b> move between calls.</dd>
         <dt>Step controls</dt><dd>First, back, play, next, last, and a slider. The sentence under them says what the last line did and what runs next.</dd>
         <dt>Memory and Flow</dt><dd>Two views of the same moment. Memory shows variables and bytes; Flow shows the function as an outline, indented like the code, with the line about to run highlighted, the jump just made, what a condition decided, and how often each line ran.</dd>
-        <dt>Free code</dt><dd>A mode for any C in the <a href="#limits">supported subset</a>: paste a program with a <code>main</code>, or load an example.</dd>
+        <dt>Free code</dt><dd>A mode for any C in the <a href="#limits">supported subset</a>: paste a program with a <code>main</code>, or load an example. The <b>Arguments</b> field above the editor is what <code>main</code> receives in <code>argv</code>, quoted like in a shell.</dd>
         <dt>On a phone</dt><dd>The page splits into <b>Code</b>, <b>Tests</b> and <b>Visualize</b> views, with your test score always visible on the Tests button.</dd>
       </dl>
     </section>
@@ -153,6 +154,19 @@
       </dl>
       <p>An exercise is <b>complete</b> (a check mark on the rail) only when its mandatory tests pass <i>and</i> the prototype, allowed-function, compiler and subject checks are clean. Passing tests with a forbidden call, for example, is not complete. The partial Norm check is shown but does not block.</p>
       <p class="note-box">A green exercise here is strong evidence, not a guarantee. Always confirm with the real <code>cc -Wall -Wextra -Werror</code>, <code>norminette</code>, and your own tests before you submit.</p>
+    </section>
+
+    <section id="exam">
+      <h2>Exam 02</h2>
+      <p>The <b>Exam 02</b> tab puts a terminal beside the editor, with the 56 Exam Rank 02 subjects in four levels. Type <code>1</code> to practise a level (a random subject; <code>next</code> gives another) or <code>2</code> for a real exam: levels 1 to 4 in a row, three hours, and no visualizer. Your file, <code>~/rendu/&lt;subject&gt;/&lt;subject&gt;.c</code>, is the editor on the left and saves as you type.</p>
+      <dl>
+        <dt><code>subject</code></dt><dd>Shows the subject again. Headers that a subject gives you, such as <code>ft_list.h</code>, are already there: just include them.</dd>
+        <dt><code>grademe</code></dt><dd>Grades your file like the exam. It must compile with <code>cc -Wall -Wextra -Werror</code> and call only the allowed functions. It must also print exactly what the reference prints: for a program, on every command line from the subject's examples plus a few more; for a function, inside our own <code>main</code>. A failure shows the command line, what was expected and what your program printed, with <code>$</code> at each line end, as <code>cat -e</code> shows it.</dd>
+        <dt><code>cc -Wall -Wextra -Werror file.c</code> and <code>./a.out args | cat -e</code></dt><dd>Compile-check your file and run it with your own arguments, as you would in the exam.</dd>
+        <dt><code>status</code>, <code>finish</code>, <code>help</code></dt><dd>Where you are and how much time is left, end the session, and the list of commands.</dd>
+        <dt><code>lens args</code></dt><dd>Practice only: opens your file in Free code with those arguments, so you can step through it in the visualizer.</dd>
+      </dl>
+      <p class="note-box">Subjects and reference solutions come from <a href="https://github.com/alexhiguera/Exam_Rank_02_42_School" rel="noopener">alexhiguera/Exam_Rank_02_42_School</a> (MIT). The exam flow follows <a href="https://github.com/terminal-42s/42_examshell" rel="noopener">terminal-42s/42_examshell</a>. The real exam may differ: practise here, but know the real rules for your campus.</p>
     </section>
 
     <section id="bugs">
@@ -218,6 +232,7 @@
             <li>All 43 libft functions from subject v19.3, with tests, hints and step reveals</li>
             <li>ft_printf (v12.1) and get_next_line (v14.3, with its bonus), split file by file like a passed project</li>
             <li>Headers and Makefiles as exercises, checked like an evaluation</li>
+            <li>Exam 02: a terminal with practice by level and a timed real exam, graded against a reference</li>
             <li>Variadic functions, files and <code>read()</code>, static memory and <code>BUFFER_SIZE</code> in the visualiser</li>
             <li>Live runs, step-through memory and flow views, step animations</li>
             <li>Memory error and leak detection, malloc failure tests</li>

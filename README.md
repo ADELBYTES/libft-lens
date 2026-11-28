@@ -91,7 +91,17 @@ Each exercise is checked like an evaluation: tests from the subject and the man 
 
 The app stops at the exact line, with a plain explanation, when your code reads or writes past the end of an array or a `malloc` block, uses `NULL`, uses memory after `free`, frees twice, writes into a string literal, keeps a pointer to a dead local variable, uses a variable before setting it, forgets a `return`, loops forever, or leaks memory.
 
-There is also a **Free code** mode: paste any C program with a `main` and watch it run.
+There is also a **Free code** mode: paste any C program with a `main`, type its arguments above the editor, and watch it run.
+
+### Exam 02 practice
+
+The **Exam 02** tab works like an exam shell: a terminal beside the editor, with the 56 Exam Rank 02 subjects in four levels.
+
+- **Practice:** choose a level and get a random subject. Type `next` for another one, or `lens` to open your file in the visualizer.
+- **Real exam:** levels 1 to 4 in a row against a 3-hour clock, with no visualizer.
+- **Commands:** `subject`, `grademe`, `cc -Wall -Wextra -Werror file.c`, `./a.out "some args" | cat -e`, `status`, `finish` and `help`.
+
+`grademe` grades your file like the exam: it must compile with the flags, call only the allowed functions, and print exactly what the reference prints for every test case. A failure shows the command line, what was expected and what your program printed.
 
 ## Questions students ask
 
@@ -113,7 +123,7 @@ There is also a **Free code** mode: paste any C program with a `main` and watch 
 
 - **A C interpreter written from scratch** in plain JavaScript (lexer, preprocessor, parser and tracing interpreter, about 2,000 lines). It models a 64-bit process byte by byte, which is what lets it catch memory bugs at the exact line and draw every step.
 - **No dependencies and no build step.** About 7,900 lines of hand-written HTML, CSS and JavaScript, served as static files.
-- **Content checked by its own tests.** 92 automated tests. For all 56 exercises (C files, headers and Makefiles) they prove that the reference solution passes every test, compiles cleanly, follows the Norm and the subject's rules, and does not leak when `malloc` fails, and that every starter fails until the student writes code.
+- **Content checked by its own tests.** 158 automated tests. All 56 Exam 02 references pass their own grading. For all 56 project exercises (C files, headers and Makefiles) they prove that the reference solution passes every test, compiles cleanly, follows the Norm and the subject's rules, and does not leak when `malloc` fails, and that every starter fails until the student writes code.
 - **A small `make` of its own.** Makefiles are read and run against an in-memory file list (variables, pattern rules, `$@ $< $^`, `.PHONY`), which is how relinking and `clean`/`fclean` are checked without a shell.
 - **Responsive under load.** Student code runs in a Web Worker with step, output and allocation limits and a watchdog, so an infinite loop never freezes the page.
 - **Animation without a framework.** Memory changes animate with a measure-then-animate (FLIP) approach on stable keys; pointer arrows interpolate between old and new targets.
@@ -136,6 +146,7 @@ The interpreter keeps one flat byte array with a `NULL` page, red zones between 
 | `src/interp.js` | Tracing interpreter, memory model, built-in libc and files, bug detection |
 | `src/program.js`, `src/worker.js` | Linking whole files, headers and test drivers; running off the main thread |
 | `src/project.js`, `src/projectfiles.js`, `src/make.js` | Exercises as project files; header and Makefile checks; the `make` simulator |
+| `src/exam02.js`, `src/grader.js`, `src/exam.js` | Exam 02 subjects and references; grading against the reference; the terminal |
 | `src/checks.js` | Prototype, forbidden-function, compiler, subject and Norm checks |
 | `src/libft.js`, `src/packs.js`, `src/exercises.js`, `src/blocks.js` | Subjects, test drivers, hints, reference solutions with hidden steps |
 | `src/flow.js`, `src/app.js` | Flowchart graph; the UI |
@@ -160,9 +171,11 @@ Next: an AI coach in a chat box beside your code, running on your own machine (O
 
 Issues and pull requests are welcome. To add or change an exercise, edit `src/exercises.js` or `src/packs.js` (the reference solution with its hidden steps) and the test drivers, then run `npm test`. It refuses any exercise whose reference fails a test, breaks the Norm or leaks.
 
-### License
+### License and credits
 
 [MIT](LICENSE): use it, change it and share it, including in your own projects and courses. Keep the copyright notice.
+
+The Exam 02 subjects and reference solutions come from [alexhiguera/Exam_Rank_02_42_School](https://github.com/alexhiguera/Exam_Rank_02_42_School) (MIT; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). The exam flow follows [terminal-42s/42_examshell](https://github.com/terminal-42s/42_examshell).
 
 ---
 
