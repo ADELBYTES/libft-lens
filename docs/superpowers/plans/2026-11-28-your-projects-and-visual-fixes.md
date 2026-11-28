@@ -18,7 +18,7 @@
 
 **Content**
 - **Reference solutions:** they come from the author's uploads in `scratchpad/uploads`, with the 42 file headers removed (they contain the author's login).
-- **ft_lstsize:** the reference keeps the subject's prototype `int ft_lstsize(t_list *lst)`. The upload has `unsigned int`; the final report mentions this.
+- **ft_lstsize:** subject v19.3 and the upload agree on `unsigned int ft_lstsize(t_list *lst)`.
 - **One exercise per file:**
   - libft: exercise ids stay the function names, so saved progress survives.
   - New ids: `libft.h`, `libft:Makefile`, `ft_printf.h`, `ft_print_chars`, `ft_print_numbers`, `ft_print_hex`, `ft_printf`, `ft_printf:Makefile`, `get_next_line.h`, `get_next_line_utils`, `get_next_line`, `get_next_line_bonus.h`, `get_next_line_bonus`.
