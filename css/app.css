@@ -611,3 +611,4 @@ body[data-mode="ps"] main.grid, body[data-mode="ps"] .mviews, body[data-mode="ps
 .ps-src { max-height: 420px; }
 .ps-files { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
 .ps-files .chip-btn { font-family: var(--font-code); font-size: 12px; padding: 3px 8px; }
+.term .t-dir { color: #79c0ff; font-weight: 600; }

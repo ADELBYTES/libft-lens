@@ -59,6 +59,7 @@ export function createExam(app, $) {
     print("  1   practice: choose a level, as many subjects as you like");
     print("  2   real exam: levels 1 to 4 in a row, 3 hours, no visualizer");
     print("Type 1 or 2. Type help for every command.", "muted");
+    print("Every subject and its solution are in ~/exam02 (outside a real exam): try ls exam02, then cd and cat.", "muted");
   }
 
   function showSubject() {
@@ -82,6 +83,9 @@ export function createExam(app, $) {
 
   function start(mode, level = 1) {
     st = { mode, level, name: null, started: Date.now(), passed: [], attempts: {} };
+    // a real exam starts at home, where ~/exam02 is out of reach
+    cwd = [];
+    document.querySelector(".term-in .prompt").textContent = promptText();
     if (mode === "exam") print("The exam starts now: 3 hours, levels 1 to 4. Good luck.", "ok");
     setSubject(level, pick(EXAM_LEVELS[level - 1]));
     tick();
@@ -180,6 +184,7 @@ export function createExam(app, $) {
   const HELP = [
     ["1, 2", "choose practice or the real exam"],
     ["subject", "show the subject again (also: cat subject.txt)"],
+    ["ls, cd, cat, tree, pwd", "browse your rendu, the subject, and in practice ~/exam02: every subject and solution"],
     ["grademe", "grade your file against the reference"],
     ["cc -Wall -Wextra -Werror file.c", "compile-check your file"],
     ["./a.out args | cat -e", "run it with arguments"],
@@ -194,7 +199,7 @@ export function createExam(app, $) {
 
   async function exec(raw) {
     const line = raw.trim();
-    printHtml(`<span class="prompt">examshell&gt;</span> ${esc(line)}`, "cmd");
+    printHtml(`<span class="prompt">${esc(promptText())}</span> ${esc(line)}`, "cmd");
     if (!line) return;
     if (busy) { print("Still running the last command…", "muted"); return; }
     const [cmd, ...rest] = shellWords(line) || [line];
@@ -209,7 +214,10 @@ export function createExam(app, $) {
       case "help": for (const [c, d] of HELP) printHtml(`<b>${esc(c)}</b><span class="muted"> · ${esc(d)}</span>`); return;
       case "clear": out.innerHTML = ""; return;
       case "subject": showSubjectOr(); return;
-      case "cat": if (/subject/.test(rest.join(" "))) showSubjectOr(); else if (st.name && rest[0] && rest[0].endsWith(".c")) print(app.code() || "(empty file)", "prog"); else print(`cat: ${rest[0] || ""}: No such file or directory`, "bad"); return;
+      case "cat":
+        if (!rest.length) { print("usage: cat file", "muted"); return; }
+        for (const p of rest) { const n = node(p); if (n && n.file != null) print(n.file.replace(/\n$/, "") || "(empty file)", "prog"); else print(`cat: ${p}: ${n ? "Is a directory" : "No such file or directory"}`, "bad"); }
+        return;
       case "grademe": case "test": await grademe(); return;
       case "status": status(); return;
       case "tips": tips(); return;
@@ -227,9 +235,10 @@ export function createExam(app, $) {
       case "lens":
         if (st.mode !== "practice") { print(st.mode === "exam" ? "Not during the real exam." : "Choose practice mode first.", "muted"); return; }
         app.toFree(app.code(), line.replace(/^\s*lens\s*/, "")); return;
-      case "ls": print(st.name ? `rendu/${st.name}/${expectedFile(st.name)}    subjects/${st.name}/subject.txt` : "rendu/    subjects/", "prog"); return;
-      case "pwd": print("/home/student", "prog"); return;
-      case "cd": print("No need to move around: your file is open in the editor.", "muted"); return;
+      case "ls": ls(rest.filter((a) => !a.startsWith("-"))[0] || "."); return;
+      case "pwd": print(pwd(cwd), "prog"); return;
+      case "cd": cd(rest[0] || "~"); return;
+      case "tree": tree(rest[0] || "."); return;
       case "vim": case "vi": case "nano": case "emacs": case "code": print("Write in the editor: it saves as you type.", "muted"); return;
       case "git": print("No git here: grademe reads the editor directly.", "muted"); return;
       default: print(`${cmd}: command not found. Type help.`, "bad");
@@ -322,6 +331,84 @@ export function createExam(app, $) {
       setSubject(EXAM02[n].level, n);
     }
   });
+
+  /* ---------- a small file system: ~/rendu, ~/subjects and, outside the real exam, ~/exam02 ---------- */
+  // ~/exam02 is laid out like alexhiguera's repository: Level_N/<exercise>/<files>
+  let cwd = [];
+  const HOME = "/home/student";
+  const pwd = (segs) => [HOME, ...segs].join("/");
+  const promptText = () => `examshell:~${cwd.length ? "/" + cwd.join("/") : ""}>`;
+  function rootDir() {
+    const d = { rendu: {}, subjects: {} };
+    if (st.name) {
+      d.rendu[st.name] = { [expectedFile(st.name)]: app.code() };
+      d.subjects[st.name] = { "subject.txt": EXAM02[st.name].subject };
+    }
+    if (st.mode !== "exam") {
+      d.exam02 = {};
+      EXAM_LEVELS.forEach((names, k) => {
+        const lv = (d.exam02[`Level_${k + 1}`] = {});
+        for (const n of names) lv[n] = { [`${n}.c`]: EXAM02[n].solution, ...EXAM02[n].headers, "README.md": EXAM02[n].subject, "spanish.md": EXAM02_ES[n] || "" };
+      });
+    }
+    return d;
+  }
+  // a path, relative to the current folder, from ~, or from /home/student
+  function resolve(path) {
+    let segs = path.startsWith("/") ? null : path === "~" || path.startsWith("~/") ? [] : [...cwd];
+    let rest = path.replace(/^~\/?/, "");
+    if (segs === null) {
+      if (!(path + "/").startsWith(HOME + "/")) return null;
+      segs = [];
+      rest = path.slice(HOME.length);
+    }
+    for (const part of rest.split("/").filter(Boolean)) {
+      if (part === ".") continue;
+      if (part === "..") { if (segs.length) segs.pop(); continue; }
+      segs.push(part);
+    }
+    return segs;
+  }
+  // { dir: {...} } or { file: text }, or null when the path does not exist
+  function node(path) {
+    const segs = resolve(path);
+    if (!segs) return null;
+    let cur = rootDir();
+    for (const s of segs) {
+      if (typeof cur !== "object" || !(s in cur)) return null;
+      cur = cur[s];
+    }
+    return typeof cur === "object" ? { dir: cur, segs } : { file: cur, segs };
+  }
+  const listing = (dir) => Object.keys(dir).sort((x, y) => x.localeCompare(y, undefined, { sensitivity: "base" })).map((k) => (typeof dir[k] === "object" ? `<b class="t-dir">${esc(k)}/</b>` : esc(k)));
+  function ls(path) {
+    const n = node(path);
+    if (!n) { print(`ls: ${path}: No such file or directory`, "bad"); return; }
+    if (n.file != null) { print(path, "prog"); return; }
+    const items = listing(n.dir);
+    printHtml(items.length ? items.join("   ") : '<span class="muted">(empty)</span>', "prog");
+  }
+  function cd(path) {
+    const n = node(path);
+    if (!n) { print(`cd: no such file or directory: ${path}`, "bad"); return; }
+    if (n.file != null) { print(`cd: not a directory: ${path}`, "bad"); return; }
+    cwd = n.segs;
+    document.querySelector(".term-in .prompt").textContent = promptText();
+  }
+  function tree(path) {
+    const n = node(path);
+    if (!n || n.file != null) { print(`tree: ${path}: not a folder`, "bad"); return; }
+    const lines = [];
+    (function walk(dir, pre) {
+      const keys = Object.keys(dir).sort((x, y) => x.localeCompare(y, undefined, { sensitivity: "base" }));
+      keys.forEach((k, i) => {
+        const last = i === keys.length - 1, isDir = typeof dir[k] === "object";
+        lines.push(`${pre}${last ? "└── " : "├── "}${isDir ? `<b class="t-dir">${esc(k)}/</b>` : esc(k)}`);
+        if (isDir) walk(dir[k], pre + (last ? "    " : "│   "));
+      });
+    })(n.dir, "");
+    printHtml(esc(path === "." ? "." : path) + "\n" + lines.join("\n"), "prog");
+  }
 
   function showSubjectOr() { if (st.name) showSubject(); else print("No subject yet: type 1 or 2.", "muted"); }
   function status() {
