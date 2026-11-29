@@ -1222,7 +1222,9 @@ function renderControls() {
 
 function renderOut() {
   if (S.mode === "ex" && kindOf(S.exId) === "make") { $("out").textContent = makeDryRun(S.exId, S.code); return; }
-  const s = snap(); $("out").textContent = s ? s.stdout : "";
+  const s = snap();
+  const err = S.trace && S.pos === S.trace.result.steps.length - 1 ? S.trace.result.stderr : "";
+  $("out").textContent = (s ? s.stdout : "") + (err ? `${s && s.stdout ? "\n" : ""}[stderr] ${err}` : "");
 }
 
 function renderStep(scroll = true, anim = false) {

@@ -267,7 +267,7 @@ function makeBuiltins(I) {
       const bytes = [];
       for (let k = 0; k < len; k++) bytes.push(rd(buf.v + k, `write() reading byte ${k} of the buffer`));
       range("r", buf.v, len, "write buffer");
-      if (fd.v === 1n || fd.v === 2n) I.out(bytes);
+      if (fd.v === 1n || fd.v === 2n) I.out(bytes, Number(fd.v));
       else return { t: P.ssz, v: -1n };
       return { t: P.ssz, v: BigInt(len) };
     }),
@@ -437,6 +437,7 @@ class Interp {
     this.frameId = 1;
     this.snaps = [];
     this.stdout = "";
+    this.stderr = "";
     this.outLen = 0;
     this.expects = [];
     this.warnings = [];
@@ -469,10 +470,10 @@ class Interp {
   }
 
   record(ev) { if (this.opts.trace) this.events.push(ev); }
-  out(bytes) {
+  out(bytes, fd = 1) {
     const text = new TextDecoder().decode(new Uint8Array(bytes));
     this.outLen += bytes.length;
-    this.stdout += text;
+    if (fd === 2) this.stderr += text; else this.stdout += text;
     if (this.outLen > MAX_OUTPUT) throw new CRuntimeError(`The program printed more than ${MAX_OUTPUT / 1024} KB, so it was stopped. Is a print inside a loop that never ends?`, "limit");
     this.record({ k: "out", text });
   }
@@ -537,7 +538,7 @@ class Interp {
     } else if (this.opts.trace) {
       this.snap("end", null, this.line, this.file, { leaks, exitCode }, true);
     }
-    return { steps: this.snaps, stdout: this.stdout, error, exitCode, leaks, expects: this.expects, truncated: this.truncated, warnings: this.warnings, stepCount: this.steps };
+    return { steps: this.snaps, stdout: this.stdout, stderr: this.stderr, error, exitCode, leaks, expects: this.expects, truncated: this.truncated, warnings: this.warnings, stepCount: this.steps };
   }
 
   tick(node, line, file) {

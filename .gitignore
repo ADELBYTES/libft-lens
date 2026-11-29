@@ -2,3 +2,5 @@
 node_modules/
 *.log
 demo/out/
+projects/push_swap/*.o
+projects/push_swap/push_swap

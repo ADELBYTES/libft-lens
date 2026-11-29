@@ -606,3 +606,8 @@ body[data-mode="ps"] main.grid, body[data-mode="ps"] .mviews, body[data-mode="ps
 .fx-tips { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; background: var(--soft); }
 .fx-warn { font-size: 13px; color: var(--warn, #b7791f); margin: 0 0 8px; }
 @media (max-width: 700px) { .ex-browse { grid-template-columns: minmax(0, 1fr); } .fx-tree { position: static; max-height: 260px; border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 8px; } }
+.ps-code { margin-top: 10px; }
+.ps-err, .ps-src { margin: 0; padding: 10px 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; font: 12px/1.5 var(--font-code); white-space: pre; overflow: auto; tab-size: 4; }
+.ps-src { max-height: 420px; }
+.ps-files { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+.ps-files .chip-btn { font-family: var(--font-code); font-size: 12px; padding: 3px 8px; }

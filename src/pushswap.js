@@ -5,6 +5,29 @@
 // inputs too big to draw as tiles.
 
 import { OPS, DESCRIPTIONS, apply, disorder, isSorted, STRATEGIES, adaptivePick, parseNumbers, parseOps, bench, grade, randomNumbers } from "./pushswap-core.js";
+import { assemble } from "./program.js";
+
+// the reference C implementation in projects/push_swap, run by the interpreter in a worker
+const C_DIR = "projects/push_swap/";
+const C_FILES = ["push_swap.h", "main.c", "parse.c", "parse_utils.c", "setup.c", "msort.c", "stack.c", "output.c", "helpers.c", "strategies.c", "medium.c", "bench.c", "Makefile", "README.md"];
+let sources = null;
+async function loadSources() {
+  if (!sources) {
+    const texts = await Promise.all(C_FILES.map((f) => fetch(C_DIR + f).then((r) => (r.ok ? r.text() : Promise.reject(new Error(f))))));
+    sources = Object.fromEntries(C_FILES.map((f, k) => [f, texts[k]]));
+  }
+  return sources;
+}
+function runInWorker(job, ms) {
+  return new Promise((resolve) => {
+    let w;
+    try { w = new Worker(new URL("./worker.js", import.meta.url), { type: "module" }); } catch { resolve(null); return; }
+    const timer = setTimeout(() => { w.terminate(); resolve(null); }, ms);
+    w.onmessage = (ev) => { clearTimeout(timer); w.terminate(); resolve(ev.data.tests[0]); };
+    w.onerror = () => { clearTimeout(timer); w.terminate(); resolve(null); };
+    w.postMessage({ id: "push_swap", tests: [job] });
+  });
+}
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const TILE_MAX = 20, CP = 128;
@@ -13,12 +36,12 @@ const SCENARIOS = {
   optimized: { label: "A shorter answer: 7 operations", input: [2, 1, 3, 6, 5, 8], moves: ["pb", "pb", "ra", "sa", "rrr", "pa", "pa"] },
   three: { label: "Three numbers: 2 operations", input: [3, 2, 1], moves: ["sa", "rra"] },
 };
-const MODES = [["example", "Example"], ["simple", "Selection"], ["medium", "Chunk"], ["complex", "Radix"], ["adaptive", "Adaptive"], ["manual", "Manual"], ["yours", "Your output"]];
+const MODES = [["example", "Example"], ["simple", "Selection"], ["medium", "Chunk"], ["complex", "Radix"], ["adaptive", "Adaptive"], ["manual", "Manual"], ["yours", "Your output"], ["c", "C push_swap"]];
 
 export function createPushSwap(root, store) {
   let mode = store.get("ps:mode", "example"), scenario = "official";
   let initial = [], moves = [], index = 0, timer = null, raf = null, label = "", error = "";
-  let cps = [], tiles = new Map(), built = false;
+  let cps = [], tiles = new Map(), built = false, cErr = "", cFile = "README.md", cBusy = false;
 
   root.innerHTML = `
     <div class="ps-tabs" role="tablist" aria-label="Strategy">${MODES.map(([m, t]) => `<button role="tab" data-mode="${m}">${t}</button>`).join("")}</div>
@@ -42,6 +65,11 @@ export function createPushSwap(root, store) {
     <small class="ps-h">Run any operation yourself</small>
     <div class="ps-ops" id="psOps">${OPS.map((o) => `<button class="btn ghost" data-op="${o}" title="${esc(DESCRIPTIONS[o])}">${o}</button>`).join("")}</div>
     <p class="ps-small">A manual operation replaces the rest of the planned sequence.</p>
+    <section class="ps-code" id="psCode" hidden>
+      <small class="ps-h">--bench, on standard error</small><pre class="ps-err" id="psErr"></pre>
+      <small class="ps-h">The C implementation: projects/push_swap (compile it with make)</small>
+      <div class="ps-files" id="psFiles"></div><pre class="ps-src" id="psSrc"></pre>
+    </section>
     <footer class="ps-foot">push_swap simulator by monorall &amp; amrelhaj · subject v1.2</footer>`;
   const $ = (id) => root.querySelector("#" + id);
 
@@ -49,6 +77,7 @@ export function createPushSwap(root, store) {
     const nums = esc(store.get("ps:numbers", "4 67 3 87 23"));
     if (mode === "example") return `<label class="sel"><span>Scenario</span><select id="psScenario">${Object.entries(SCENARIOS).map(([k, s]) => `<option value="${k}"${k === scenario ? " selected" : ""}>${esc(s.label)}</option>`).join("")}</select></label>`;
     const numbers = `<label class="ps-num"><span>Numbers (top of A first)</span><input id="psNumbers" value="${nums}" spellcheck="false" autocomplete="off"></label><span class="ps-rand">Random: <button class="mini" data-rand="6">6</button><button class="mini" data-rand="100">100</button><button class="mini" data-rand="500">500</button></span>`;
+    if (mode === "c") return `${numbers}<label class="sel"><span>Strategy</span><select id="psFlag">${["--adaptive", "--simple", "--medium", "--complex"].map((f) => `<option${f === store.get("ps:flag", "--adaptive") ? " selected" : ""}>${f}</option>`).join("")}</select></label><button class="btn" id="psRunC">Run ./push_swap</button>`;
     if (mode === "yours") return `${numbers}<label class="ps-ops-in"><span>Your push_swap output (one operation per line), or run: ./push_swap ${"$"}ARG</span><textarea id="psYours" rows="4" spellcheck="false" placeholder="pb&#10;ra&#10;pa">${esc(store.get("ps:yours", ""))}</textarea></label><button class="btn" id="psReplay">Replay and check</button>`;
     return `${numbers}<button class="btn" id="psRun">${mode === "manual" ? "Use these numbers" : "Sort them"}</button>`;
   }
@@ -69,6 +98,7 @@ export function createPushSwap(root, store) {
         else moves = ops;
         label = "Your operations";
       } else if (mode === "manual") { initial = nums; moves = []; label = "Manual sandbox"; }
+      else if (mode === "c") { initial = nums; moves = []; label = `Press Run to run ./push_swap ${store.get("ps:flag", "--adaptive")} on these numbers`; }
       else {
         initial = nums;
         const pick = mode === "adaptive" ? adaptivePick(nums) : mode;
@@ -177,10 +207,50 @@ export function createPushSwap(root, store) {
     timer = setTimeout(tick, 100);
   }
 
+  // runs the C push_swap on the numbers with the chosen flag and --bench, then replays what it printed
+  async function runC() {
+    if (cBusy) return;
+    stop();
+    const flag = store.get("ps:flag", "--adaptive");
+    const nums = parseNumbers(store.get("ps:numbers", ""));
+    if (nums === "Error") { error = "Error: numbers must be integers in the int range, without duplicates."; render(); return; }
+    if (flag === "--simple" && nums.length > 200) { error = "--simple on more than 200 numbers prints tens of thousands of operations: too slow to run here. Try --medium or --complex, or compile it with make."; render(); return; }
+    cBusy = true; error = ""; cErr = "";
+    $("psNote").textContent = `Running ./push_swap ${flag} --bench on ${nums.length} numbers, in your browser…`;
+    let r;
+    try {
+      const src = await loadSources();
+      const code = C_FILES.filter((f) => f.endsWith(".c")).map((f) => src[f]).join("\n");
+      r = await runInWorker({ ...assemble({ code, files: { "push_swap.h": src["push_swap.h"] } }), argv: [flag, "--bench", ...nums.map(String)], maxSteps: 40000000 }, 90000);
+    } catch (e) { r = { error: `Could not load the sources (${e.message}).` }; }
+    cBusy = false;
+    initial = nums;
+    if (!r) { error = "./push_swap ran for too long here and was stopped."; moves = []; }
+    else if (r.error) { error = `./push_swap stopped: ${r.error}`; moves = []; }
+    else {
+      const ops = parseOps(r.out || "");
+      moves = ops === "Error" ? [] : ops;
+      if (ops === "Error") error = "The program printed something that is not an operation.";
+      cErr = r.err || "";
+      label = `./push_swap ${flag} (C, run here)`;
+    }
+    index = 0; cps = []; build(); render(); renderCode();
+  }
+
+  function renderCode() {
+    const box = $("psCode");
+    box.hidden = mode !== "c";
+    if (box.hidden) return;
+    $("psErr").textContent = cErr || "(run it to see the --bench lines)";
+    $("psFiles").innerHTML = C_FILES.map((f) => `<button class="chip-btn${f === cFile ? " on" : ""}" data-cfile="${esc(f)}">${esc(f)}</button>`).join("");
+    loadSources().then((src) => { $("psSrc").textContent = src[cFile]; }).catch(() => { $("psSrc").textContent = "The sources could not be loaded."; });
+  }
+
   function setMode(m) {
     mode = m; store.set("ps:mode", m);
     for (const b of root.querySelectorAll(".ps-tabs [data-mode]")) b.setAttribute("aria-selected", b.dataset.mode === m);
     $("psInputs").innerHTML = inputsHtml();
+    renderCode();
     $("psSpeed").value = big() && m !== "example" ? "0" : $("psSpeed").value;
     load();
     if (big()) $("psSpeed").value = "0";
@@ -196,6 +266,9 @@ export function createPushSwap(root, store) {
     const o = e.target.closest("[data-op]");
     if (o) { stop(); if (mode === "example") return; moves = moves.slice(0, index).concat(o.dataset.op); cps = []; step(index + 1); return; }
     if (e.target.id === "psRun") { store.set("ps:numbers", $("psNumbers").value); load(); if (big()) $("psSpeed").value = "0"; }
+    const cf = e.target.closest("[data-cfile]");
+    if (cf) { cFile = cf.dataset.cfile; renderCode(); return; }
+    if (e.target.id === "psRunC") { store.set("ps:numbers", $("psNumbers").value); store.set("ps:flag", $("psFlag").value); runC(); return; }
     if (e.target.id === "psReplay") { store.set("ps:numbers", $("psNumbers").value); store.set("ps:yours", $("psYours").value); load(); }
     if (e.target.id === "psReset") { stop(); step(0); }
     if (e.target.id === "psPrev") { stop(); step(index - 1); }

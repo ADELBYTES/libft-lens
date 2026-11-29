@@ -200,3 +200,9 @@ test("__expect_alloc checks that a pointer is a malloc block of exactly that siz
   assert.match(r.expects[2].msg, /not the start of a malloc block/);
   assert.match(r.expects[3].msg, /null: got NULL/);
 });
+
+test("write(2, ...) goes to stderr, apart from the standard output", () => {
+  const r = exec(`#include <unistd.h>\nint main(void) { write(1, "out\\n", 4); write(2, "Error\\n", 6); return 0; }`);
+  assert.equal(r.stdout, "out\n");
+  assert.equal(r.stderr, "Error\n");
+});

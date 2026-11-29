@@ -26,13 +26,16 @@ export function summarize(r) {
     checks: r.expects.map((x) => ({ ok: x.ok, msg: x.msg, alloc: !!x.alloc })),
     leaked: !r.error && r.leaks.length > 0,
     // what the program printed, for graders that compare output (Exam 02)
-    out: r.stdout.length > 8192 ? r.stdout.slice(0, 8192) : r.stdout,
+    out: r.stdout,
+    err: r.stderr.slice(0, 4096),
   };
 }
 
 function runOne(a, trace) {
   try {
-    return { result: run(compile(a), { trace, quietFiles: ["lib"], maxSteps: trace ? 300000 : 150000, argv: a.argv }) };
+    // a program may ask for a bigger step budget (push_swap on 500 numbers), up to 40 million
+    const maxSteps = Math.min(a.maxSteps || (trace ? 300000 : 150000), 40000000);
+    return { result: run(compile(a), { trace, quietFiles: ["lib"], maxSteps, argv: a.argv }) };
   } catch (e) {
     if (e instanceof CSyntaxError) return { syntax: { msg: e.message, line: e.line } };
     return { crash: e.message };
