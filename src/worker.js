@@ -33,8 +33,9 @@ export function summarize(r) {
 
 function runOne(a, trace) {
   try {
-    // a program may ask for a bigger step budget (push_swap on 500 numbers), up to 40 million
-    const maxSteps = Math.min(a.maxSteps || (trace ? 300000 : 150000), 40000000);
+    // a run may ask for a bigger step budget (push_swap), up to 40 million; a traced run keeps
+    // its own limit, since every step is recorded for the visualizer
+    const maxSteps = trace ? 300000 : Math.min(a.maxSteps || 150000, 40000000);
     return { result: run(compile(a), { trace, quietFiles: ["lib"], maxSteps, argv: a.argv }) };
   } catch (e) {
     if (e instanceof CSyntaxError) return { syntax: { msg: e.message, line: e.line } };

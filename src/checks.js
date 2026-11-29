@@ -40,18 +40,27 @@ export function linkable(name, pack) {
   return !!c && (c.pack === pack || (c.pack === "libft" && PACK_RULES[pack].libft));
 }
 
+// The subject entry a name stands for, seen from this project. push_swap's
+// names (rotate, same, at…) are ordinary words, so outside push_swap a
+// student's function with one of them is just their own helper.
+const catalogFor = (name, pack) => {
+  const c = CATALOG[name];
+  return c && (pack ? linkable(name, pack) : c.pack !== "push_swap") ? c : null;
+};
+
 export function checkFunction(program, fnItem, { pack: packOpt } = {}) {
-  const res = { name: fnItem.name, line: fnItem.line, known: !!CATALOG[fnItem.name] };
+  const entry = catalogFor(fnItem.name, packOpt);
+  const res = { name: fnItem.name, line: fnItem.line, known: !!entry };
   const userFns = new Set(program.items.filter((it) => it.k === "func").map((it) => it.name));
-  const exp = expectedType(fnItem.name);
+  const exp = entry ? expectedType(fnItem.name) : null;
   if (exp) {
     res.protoOk = sameType(exp, fnItem.type);
     res.expected = typeName(exp, fnItem.name);
     res.got = typeName(fnItem.type, fnItem.name);
   }
-  const pack = (CATALOG[fnItem.name] && CATALOG[fnItem.name].pack) || packOpt || "libft";
+  const pack = (entry && entry.pack) || packOpt || "libft";
   // a helper outside the catalog may use what the project allows
-  const allowed = new Set(CATALOG[fnItem.name] ? CATALOG[fnItem.name].allowed : PACK_RULES[pack].helperAllowed);
+  const allowed = new Set(entry ? entry.allowed : PACK_RULES[pack].helperAllowed);
   // your own helpers are fine, and so are functions of the same project (and libft, where allowed)
   res.forbidden = callsIn(fnItem).filter((c) => !userFns.has(c.name) && !linkable(c.name, pack) && !allowed.has(c.name) && !isLocalFnPtr(fnItem, c.name));
   res.forbidden.forEach((c) => (c.builtin = BUILTIN_NAMES.includes(c.name)));
@@ -120,7 +129,7 @@ export function normCheck(program, src) {
 }
 
 const PLACEHOLDER = /\/\* ▢ \d+:/;
-const HEADER_OF = { libft: "libft.h", ft_printf: "ft_printf.h", get_next_line: "get_next_line.h" };
+const HEADER_OF = { libft: "libft.h", ft_printf: "ft_printf.h", get_next_line: "get_next_line.h", push_swap: "push_swap.h" };
 
 function tabBeforeName(line, name) {
   let j = line.indexOf(name + "(") - 1;
@@ -153,7 +162,7 @@ export function fileCheck(program, src, { pack = "libft" } = {}) {
     for (const c of callsIn(f)) {
       const at = defLine.get(c.name);
       if ((protoLine.has(c.name) && protoLine.get(c.name) < c.line) || (at != null && at <= c.line)) continue;
-      if (at == null && CATALOG[c.name]) {
+      if (at == null && catalogFor(c.name, pack)) {
         // a function from the project: its header declares it, as on the 42 machines
         issues.push({ line: c.line, kind: "cc", msg: `${c.name}() is used without a declaration: add #include "${HEADER_OF[CATALOG[c.name].pack]}" at the top.` });
         continue;
@@ -161,7 +170,7 @@ export function fileCheck(program, src, { pack = "libft" } = {}) {
       if (at == null) continue;
       issues.push({ line: c.line, kind: "cc", msg: `${c.name}() is called before it is declared. cc rejects this (implicit declaration): move it above, or add its prototype.` });
     }
-    if (rules.staticHelpers && f.name !== "main" && !CATALOG[f.name] && !f.isStatic) issues.push({ line: f.line, kind: "subject", msg: `Helper ${f.name}() must be static (subject: helpers are static functions).` });
+    if (rules.staticHelpers && f.name !== "main" && !catalogFor(f.name, pack) && !f.isStatic) issues.push({ line: f.line, kind: "subject", msg: `Helper ${f.name}() must be static (subject: helpers are static functions).` });
   }
   if (rules.noGlobals) for (const g of mine.filter((it) => it.k === "global")) issues.push({ line: g.line, kind: "subject", msg: `Global variable ${g.name} is forbidden by the subject.` });
   return issues.sort((a, b) => a.line - b.line);

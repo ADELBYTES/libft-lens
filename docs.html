@@ -45,7 +45,7 @@
 
   <main class="doc">
     <h1>Learn C by watching it run</h1>
-    <p class="lede">libft Lens is a practice space for the 42 projects libft, ft_printf and get_next_line. You write each function yourself; the app runs it as you type and shows what it does to memory, line by line. When you are stuck it gives you the next idea, not the answer.</p>
+    <p class="lede">libft Lens is a practice space for the 42 projects libft, ft_printf, get_next_line and push_swap. You write each function yourself; the app runs it as you type and shows what it does to memory, line by line. When you are stuck it gives you the next idea, not the answer.</p>
 
     <section id="tour">
       <h2>First time here? A 2-minute tour</h2>
@@ -53,7 +53,7 @@
       <ol class="tour">
         <li>
           <h3>Pick a project and a function</h3>
-          <p>Choose <b>libft</b>, <b>ft_printf</b> or <b>get_next_line</b>, then a function on the rail. libft runs from easy to hard, so <code>ft_isalpha</code> is a good first step; this tour uses <code>ft_strlen</code>. Type in the search box to jump to any function.</p>
+          <p>Choose <b>libft</b>, <b>ft_printf</b>, <b>get_next_line</b> or <b>push_swap</b>, then a function on the rail. libft runs from easy to hard, so <code>ft_isalpha</code> is a good first step; this tour uses <code>ft_strlen</code>. Type in the search box to jump to any function.</p>
           <figure><picture><source srcset="media/tour/1-pick-dark.png" media="(prefers-color-scheme: dark)"><img src="media/tour/1-pick-light.png" alt="The top of the app: Exercises and Free code, the projects libft, ft_printf and get_next_line, a search box, and the exercise rail, which starts with the project files libft.h and Makefile" width="760" height="102" loading="lazy"></picture></figure>
         </li>
         <li>
@@ -179,18 +179,20 @@
     <section id="folder">
       <h2>Run the tester, or load your project</h2>
       <p><b>Run the tester</b>, beside the search box, runs every test of the current project on the code you saved here, file by file, the way community testers do: one line per file, every check numbered and marked <code>OK</code> or <code>KO</code>. <code>MOK</code>/<code>MKO</code> say whether <code>malloc</code> was asked for exactly the right size; <code>LEAKS.KO</code>, <code>CRASH</code> and <code>TIMEOUT</code> say what went wrong; <code>RULES.KO</code> means the tests pass but <code>cc -Wall -Wextra -Werror</code> or the subject would refuse the file. Click a mark for its message, and the file name to open it.</p>
-      <p><b>Load a project folder</b>, beside the search box, takes the folder of your libft, ft_printf or get_next_line, tells which project it is from its header, and matches your files to the exercises by name (<code>ft_split.c</code>, <code>libft.h</code>, <code>Makefile</code>…). Files that are not exercises here, such as a <code>main.c</code>, are listed and left out. Before anything changes, you see which saved code would be replaced. After importing, the tester runs on the imported files. <b>Undo the import</b> puts your previous code back. Your files are read by the browser and never leave your computer.</p>
+      <p><b>Load a project folder</b>, beside the search box, takes the folder of your libft, ft_printf, get_next_line or push_swap, tells which project it is from its header, and matches your files to the exercises by name (<code>ft_split.c</code>, <code>libft.h</code>, <code>Makefile</code>…). Files that are not exercises here, such as a <code>main.c</code>, are listed and left out. Before anything changes, you see which saved code would be replaced. After importing, the tester runs on the imported files. <b>Undo the import</b> puts your previous code back. Your files are read by the browser and never leave your computer.</p>
     </section>
 
     <section id="pushswap">
       <h2>push_swap</h2>
-      <p>The <b>push_swap</b> tab, beside the three projects, is a simulator for subject v1.2 by monorall and amrelhaj. It shows both stacks moving operation by operation, the disorder score, and what the checker would answer (OK or KO).</p>
+      <p><b>push_swap</b> (subject v1.2) is guided like the other projects, one exercise per file: <code>push_swap.h</code>, the <code>Makefile</code>, <code>stack.c</code>, <code>output.c</code>, <code>parse_utils.c</code>, <code>parse.c</code>, <code>msort.c</code>, <code>setup.c</code>, <code>helpers.c</code>, <code>strategies.c</code>, <code>medium.c</code>, <code>bench.c</code> and <code>main.c</code>. Each has a goal, two hints, hidden steps and tests. The header must keep the names and numbers the goal gives, because each file is tested with the built-in versions of the others.</p>
+      <p><code>main.c</code> is tested by running the whole program on arguments, as you would in a terminal: the operations are replayed like the checker, counted against the subject's limits (up to 500 numbers), and errors must print <code>Error</code> on the standard error. A crash, a leak or an endless loop is never OK. The 500-number test is too long to step through; watch a shorter one.</p>
+      <p>The first entry of the strip, <b>Simulator</b>, is a simulator by monorall and amrelhaj. It shows both stacks moving operation by operation, the disorder score, and what the checker would answer (OK or KO).</p>
       <ul>
         <li><b>Example</b>: the subject's 12-operation example, a shorter answer and three numbers.</li>
         <li><b>Selection, Chunk, Radix, Adaptive</b>: the four kinds of strategy the subject asks for, on your numbers or on 6, 100 or 500 random ones (100 or more are drawn as bars). Adaptive picks by disorder: below 0.2, between 0.2 and 0.5, and above.</li>
         <li><b>Manual</b>: run any operation yourself.</li>
         <li><b>Your output</b>: paste the operations your <code>push_swap</code> printed and replay them, with a <code>--bench</code>-style count of each operation and the subject's targets (under 700 operations for 100 numbers is excellent; under 5500 for 500).</li>
-        <li><b>C push_swap</b>: runs the reference push_swap written in C (in <code>projects/push_swap</code> of the repository) on your numbers with the strategy flag you pick, in the page, and replays what it prints. Its <code>--bench</code> lines and every source file are shown under the simulator. It follows the subject and the Norm; compile it with <code>make</code>.</li>
+        <li><b>Your push_swap</b>: builds the program from your files (each one once its exercise passes, the built-in one until then), runs it on your numbers with the strategy flag you pick, and replays what it prints, with its <code>--bench</code> lines. The files are listed under the simulator, yours marked ✓; a built-in file stays covered until you ask to see it, which marks that exercise as assisted. The whole reference is in <code>projects/push_swap</code> of the repository.</li>
       </ul>
       <p>Numbers and operations are read the way <code>push_swap</code> and the checker read them: anything else is <code>Error</code>.</p>
     </section>
@@ -273,7 +275,8 @@
             <li>Exam 02: a terminal with practice by level and a timed real exam, graded against a reference</li>
             <li>Coach: a chat with a model on your own computer (Ollama or any OpenAI-compatible server) that explains and asks, never writes code</li>
             <li>Tester-style checks (exact malloc sizes and more) and loading a whole project folder</li>
-            <li>push_swap simulator (subject v1.2) with a reference push_swap in C, and Exam 02 tips with the reference files</li>
+            <li>push_swap (v1.2) as a guided project, file by file, with whole-program tests, a simulator that runs your own push_swap, and a reference in C</li>
+            <li>Exam 02 tips with the reference files</li>
             <li>Variadic functions, files and <code>read()</code>, static memory and <code>BUFFER_SIZE</code> in the visualiser</li>
             <li>Live runs, step-through memory and flow views, step animations</li>
             <li>Memory error and leak detection, malloc failure tests</li>
@@ -283,7 +286,7 @@
         <div class="lane">
           <h3><span class="tag next">Next</span> More projects</h3>
           <ul>
-            <li><b>push_swap from your own C files</b>: load your push_swap folder and watch it in the simulator, with your strategies' complexity measured.</li>
+            <li><b>Your push_swap folder, any file names</b>: load it whole, run the program tests on it and watch it in the simulator, with your strategies' complexity measured.</li>
             <li><b>Coach in the browser</b>: a small model running fully in the page with WebGPU, for the website too.</li>
           </ul>
         </div>

@@ -8,7 +8,7 @@ make
 ./push_swap --bench --medium $(shuf -i 0-9999 -n 100) | wc -l
 ```
 
-In libft Lens, the **push_swap** tab can run this code in the browser (**Your C code**), animate the operations it prints, and show its `--bench` output.
+In libft Lens, push_swap is a guided project built from these files, one exercise per file. Its simulator's **Your push_swap** runs your own files (using these for the ones you have not finished), animates the operations and shows the `--bench` output.
 
 ## Usage
 

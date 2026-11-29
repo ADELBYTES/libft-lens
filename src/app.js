@@ -5,7 +5,7 @@ import { checkFunction, normCheck, fileCheck, linkable } from "./checks.js";
 import { CATALOG } from "./libft.js";
 import { EX, PARTS, PACKS, ALL } from "./exercises.js";
 import { insertBlock, PLACEHOLDER_RE } from "./blocks.js";
-import { kindOf, fileOf, fnsOf, partOf, packOf, exOfFn, refOf, testsOf, filesFor, HEADERS } from "./project.js";
+import { kindOf, fileOf, fnsOf, partOf, packOf, exOfFn, specOf, refOf, testsOf, filesFor, jobFor, finishResult, pushSwapProgram, HEADERS } from "./project.js";
 import { makeDryRun } from "./projectfiles.js";
 import { typeName } from "./types.js";
 import { createExam } from "./exam.js";
@@ -97,6 +97,7 @@ function library(name) {
   if (!ex) return null;
   if (S.mode === "ex" && ex === S.exId) return null; // never link the answer to the exercise being solved
   if (S.mode === "ex" && !linkable(name, packOf(S.exId))) return null; // e.g. libft is forbidden in get_next_line
+  if (S.mode !== "ex" && CATALOG[name].pack === "push_swap") return null; // rotate, same, at… are your own names in Free code
   const own = store.get("code:" + ex, null);
   if (own && S.status[ex] === "pass") return { code: own, from: "yours", unit: ex };
   return { code: refOf(ex).full, from: "built-in", unit: ex };
@@ -108,7 +109,7 @@ function analyze() {
   try {
     const program = compile(assemble({ code: S.code, files: filesNow() }));
     const fns = program.items.filter((f) => f.k === "func" && f.file === "main");
-    S.live = { program, error: null, fns, checks: fns.filter((f) => f.name !== "main").map((f) => checkFunction(program, f, { pack: packOf(S.exId) })), norm: normCheck(program, S.code), file: fileCheck(program, S.code, { pack: S.mode === "ex" ? packOf(S.exId) : null }) };
+    S.live = { program, error: null, fns, checks: fns.filter((f) => f.name !== "main").map((f) => checkFunction(program, f, { pack: S.mode === "ex" ? packOf(S.exId) : null })), norm: normCheck(program, S.code), file: fileCheck(program, S.code, { pack: S.mode === "ex" ? packOf(S.exId) : null }) };
   } catch (e) {
     if (!(e instanceof CSyntaxError)) throw e;
     S.live = { ...(S.live && !S.live.error ? S.live : { fns: [], checks: [], norm: [], file: [] }), error: { msg: e.message, line: e.line } };
@@ -129,7 +130,7 @@ function getWorker() {
 
 function runInline(msg) {
   const one = (a, trace) => {
-    try { return { result: run(compile(a), { trace, quietFiles: ["lib"], maxSteps: trace ? 300000 : 150000, argv: a.argv }) }; }
+    try { return { result: run(compile(a), { trace, quietFiles: ["lib"], maxSteps: trace ? 300000 : a.maxSteps || 150000, argv: a.argv }) }; }
     catch (e) { return e instanceof CSyntaxError ? { syntax: { msg: e.message, line: e.line } } : { crash: e.message }; }
   };
   const out = { id: msg.id };
@@ -177,10 +178,13 @@ function runNow() {
   }
   const harness = currentHarness();
   const files = filesNow();
-  const traceA = assemble({ code: S.code, harness, library, files });
+  // a test whose input is too long to step through is run, not traced
+  const traceA = !harness ? assemble({ code: S.code, library, files }) : harness.noTrace ? null : jobFor(harness, S.code, library, files);
   // Free code: main gets the arguments typed above the editor
   if (S.mode === "free") traceA.argv = shellWords(S.freeArgv) || [];
-  const tests = S.mode === "ex" ? testsOf(S.exId).map((t) => assemble({ code: S.code, harness: t, library, files })) : null;
+  const tests = S.mode === "ex" ? testsOf(S.exId).map((t) => jobFor(t, S.code, library, files)) : null;
+  // a whole program sorting hundreds of numbers needs more than the usual few seconds
+  const patience = tests && tests.some((a) => a.maxSteps > 5000000) ? 30000 : 5000;
   const id = ++S.seq;
   const msg = { id, trace: traceA, tests };
   S.pending = { id, traceA, harness, msg };
@@ -193,7 +197,7 @@ function runNow() {
       if (worker) worker.terminate();
       worker = null;
       if (S.pending && S.pending.id === id) { S.trace = null; setLive("stopped: the program ran for too long", "bad"); renderAll(); }
-    }, 5000);
+    }, patience);
     w.postMessage(msg);
   } else runInline(msg);
 }
@@ -205,24 +209,27 @@ function onResults(out) {
   S.pending = null;
   S.stale = false;
   if (out.tests) {
-    S.testRes[S.exId] = out.tests;
-    S.blockers = blockersFor(S.exId, S.code, out.tests);
-    S.status[S.exId] = mandatoryOk(S.exId, out.tests) && !S.blockers.length ? "pass" : "fail";
+    const res = out.tests.map((r, k) => finishResult(testsOf(S.exId)[k], r));
+    S.testRes[S.exId] = res;
+    S.blockers = blockersFor(S.exId, S.code, res);
+    S.status[S.exId] = mandatoryOk(S.exId, res) && !S.blockers.length ? "pass" : "fail";
     store.set("status", S.status);
   }
+  const liveFromResults = () => {
+    const res = S.testRes[S.exId];
+    const mand = testsOf(S.exId).map((x, k) => [x, res[k]]).filter(([x]) => !x.bonus), passed = mand.filter(([, r]) => r.ok).length;
+    const all = mand.length === 1 ? "the test passes" : `all ${mand.length} tests pass`;
+    const complete = S.status[S.exId] === "pass";
+    setLive(passed === mand.length ? (complete ? all : `${all}, checks still failing`) : `${passed} of ${mand.length} tests pass`, complete ? "ok" : "bad");
+  };
+  if (!traceA) { S.trace = null; if (S.testRes[S.exId]) liveFromResults(); renderAll(); return; }
   const t = out.trace;
   if (t && t.result) {
     const program = compile(traceA);
     S.trace = { a: traceA, program, labels: labelsOf(program), result: t.result, harness };
     S.pos = pickPos();
     S.prevArrows = {};
-    const res = S.testRes[S.exId];
-    if (S.mode === "ex" && res) {
-      const mand = testsOf(S.exId).map((x, k) => [x, res[k]]).filter(([x]) => !x.bonus), passed = mand.filter(([, r]) => r.ok).length;
-      const all = mand.length === 1 ? "the test passes" : `all ${mand.length} tests pass`;
-      const complete = S.status[S.exId] === "pass";
-      setLive(passed === mand.length ? (complete ? all : `${all}, checks still failing`) : `${passed} of ${mand.length} tests pass`, complete ? "ok" : "bad");
-    }
+    if (S.mode === "ex" && S.testRes[S.exId]) liveFromResults();
     else setLive(t.result.error ? "stopped with an error" : "ran to the end", t.result.error ? "bad" : "ok");
   } else {
     S.trace = null;
@@ -286,6 +293,12 @@ function renderCtx() {
   const steps = S.trace.result.steps;
   const name = S.trace.harness.name.replace(/^bonus: /, "");
   let h = `<span class="ctx-test">Test <b>${esc(name)}</b></span>`;
+  // a program test runs your own main: show the command it stands for
+  if (S.trace.harness.argv) {
+    const args = S.trace.harness.argv, shown = args.length > 12 ? [...args.slice(0, 11), `… ${args.length - 11} more`] : args;
+    el.innerHTML = h + `<span class="ctx-call"><code>$ ./push_swap ${esc(shown.map((a) => (a === "" || /\s/.test(a) ? `"${a}"` : a)).join(" "))}</code></span>`;
+    return;
+  }
   const cur = [...calls].reverse().find((k) => k <= S.pos);
   if (!calls.length) h += `<span class="ctx-call">${esc(fnsOf(S.exId).join("(), "))}() ${fnsOf(S.exId).length > 1 ? "are" : "is"} never called in this run.</span>`;
   else if (cur == null) h += `<span class="ctx-call">Before the first call of <code>${esc(steps[calls[0]].fn)}()</code></span><span class="ctx-acts"><button class="mini" data-goto="${calls[0]}">Go to the first call</button></span>`;
@@ -438,6 +451,8 @@ function renderNarr() {
       $("narr").innerHTML = `<p>${kindOf(S.exId) === "make" ? "A Makefile does not run here. The Output panel shows what <code>make</code> would print, and the checks test your rules like an evaluation." : "A header only declares things, so nothing runs. The checks read it the way cc and norminette do."}</p>`;
       return;
     }
+    const t = currentHarness();
+    if (t && t.noTrace && !err && !S.pending) { $("narr").innerHTML = "<p>This input is too long to step through: its result is in the Tests panel. Pick a shorter test to watch your program run.</p>"; return; }
     $("narr").innerHTML = err
       ? `<div class="banner error">Line ${err.line}: ${esc(err.msg)}</div>`
       : `<p>${S.mode === "free" && S.live && !S.live.fns.some((f) => f.name === "main") ? "Add a <code>main</code> that calls your function to see it run." : "Waiting for the first run…"}</p>`;
@@ -963,24 +978,28 @@ function renderFlow(anim = false) {
 
 /* ---------------- exercise card, steps, hints ---------------- */
 
+// the project on screen: the simulator belongs to push_swap
+const packNow = () => (S.mode === "ps" ? "push_swap" : packOf(S.exId));
+
 function renderRail() {
   const nav = $("railNav"), rail = $("rail");
   nav.hidden = S.mode !== "ex" && S.mode !== "ps";
   if (nav.hidden) return;
-  const pack = packOf(S.exId);
+  const pack = packNow();
   $("packs").innerHTML = Object.entries(PACKS).map(([id, p]) => {
     const done = p.order.filter((n) => S.status[n] === "pass").length;
-    return `<button role="tab" data-pack="${id}" aria-selected="${S.mode === "ex" && id === pack}">${esc(p.title)} <span class="pk-count">${done}/${p.order.length}</span></button>`;
-  }).join("") + `<button role="tab" id="packPs" aria-selected="${S.mode === "ps"}">push_swap <span class="pk-count">sim</span></button>`;
-  if (S.mode === "ps") return;
-  let h = "", part = null;
+    return `<button role="tab" data-pack="${id}" aria-selected="${id === pack}">${esc(p.title)} <span class="pk-count">${done}/${p.order.length}</span></button>`;
+  }).join("");
+  // push_swap also has its simulator, first in the strip
+  let h = pack === "push_swap" ? `<button class="sim-item" data-sim aria-current="${S.mode === "ps"}" title="Watch the strategies sort, and run your own push_swap">▶ Simulator</button>` : "";
+  let part = null;
   PACKS[pack].order.forEach((n, i) => {
     const p = partOf(n);
     // section labels double as jump targets
     if (p !== part) { part = p; h += `<button class="part" data-jump="${esc(String(p))}">${PARTS[p]}</button>`; }
     const st = S.status[n];
     const label = kindOf(n) === "c" && pack === "libft" ? n.replace(/^ft_/, "") : fileOf(n);
-    h += `<button data-ex="${esc(n)}" data-part="${esc(String(p))}" data-kind="${kindOf(n)}" aria-current="${n === S.exId}"><span class="pip ${st || ""}${S.assisted[n] ? " assisted" : ""}">${st === "pass" ? "✓" : st === "fail" ? "!" : i + 1}</span>${esc(label)}</button>`;
+    h += `<button data-ex="${esc(n)}" data-part="${esc(String(p))}" data-kind="${kindOf(n)}" aria-current="${S.mode === "ex" && n === S.exId}"><span class="pip ${st || ""}${S.assisted[n] ? " assisted" : ""}">${st === "pass" ? "✓" : st === "fail" ? "!" : i + 1}</span>${esc(label)}</button>`;
   });
   rail.innerHTML = h;
   filterRail();
@@ -1075,12 +1094,12 @@ function renderExCard() {
       const fnItem = S.live && S.live.fns.find((f) => f.name === name);
       if (fnItem) norm = norm.concat(S.live.norm.filter((x) => x.line >= fnItem.line && x.line <= fnItem.endLine));
       if (!chk) { checks += `<span class="chip bad">${esc(name)} is missing from your code</span>`; continue; }
-      if (!chk.protoOk) issues.push(`Your prototype is <code>${esc(chk.got)}</code>; the subject says <code>${esc(chk.expected)}</code>.`);
-      for (const f of chk.forbidden) issues.push(`Line ${f.line} calls <code>${esc(f.name)}()</code>. Allowed in ${esc(name)}: ${CATALOG[name].allowed.length ? CATALOG[name].allowed.join(", ") : "nothing"} and your own project functions.`);
+      if (chk.protoOk === false) issues.push(`Your prototype is <code>${esc(chk.got)}</code>; ${pack === "push_swap" ? "the project's is" : "the subject says"} <code>${esc(chk.expected)}</code>.`);
+      for (const f of chk.forbidden) issues.push(`Line ${f.line} calls <code>${esc(f.name)}()</code>. Allowed in ${esc(name)}: ${specOf(name).allowed.length ? specOf(name).allowed.join(", ") : "nothing"} and your own project functions.`);
     }
     const all = fns.map((name) => S.live && S.live.checks.find((c) => c.name === name)).filter(Boolean);
     if (all.length === fns.length) {
-      checks += all.every((c) => c.protoOk) ? '<span class="chip ok">✓ prototype' + (fns.length > 1 ? "s" : "") + "</span>" : '<span class="chip bad">✗ prototype</span>';
+      checks += all.every((c) => c.protoOk !== false) ? '<span class="chip ok">✓ prototype' + (fns.length > 1 ? "s" : "") + "</span>" : '<span class="chip bad">✗ prototype</span>';
       checks += all.some((c) => c.forbidden.length) ? '<span class="chip bad">✗ forbidden function</span>' : '<span class="chip ok">✓ allowed functions</span>';
       checks += norm.length ? `<span class="chip warn">${norm.length} Norm issue${norm.length > 1 ? "s" : ""}</span>` : '<span class="chip ok">✓ Norm (partial)</span>';
       const ci = compileIssues();
@@ -1088,8 +1107,8 @@ function renderExCard() {
       if (ci.some((x) => x.kind === "subject")) checks += '<span class="chip bad">✗ subject rule</span>';
     }
   }
-  const allowed = [...new Set(fns.flatMap((name) => CATALOG[name].allowed))];
-  const protos = fns.map((name) => `<div class="proto">${syntax(CATALOG[name].proto)}</div>`).join("");
+  const allowed = [...new Set(fns.flatMap((name) => specOf(name).allowed))];
+  const protos = fns.map((name) => `<div class="proto">${syntax(specOf(name).proto)}</div>`).join("");
   const using = kind === "c" ? headerNote(n) : "";
   card.innerHTML = `<div class="panel-b">
     <div class="ex-title"><h2>${esc(fileOf(n))}</h2><span class="part-l">${esc(PARTS[partOf(n)])} · subject ${PACKS[pack].subject}</span><div class="chips">${ex.concepts.map((c) => `<span class="chip concept">${esc(c)}</span>`).join("")}</div></div>
@@ -1323,7 +1342,11 @@ const exam = createExam({
 
 /* ---------------- push_swap: the simulator tab ---------------- */
 
-const pushswap = createPushSwap($("psView"), store);
+const pushswap = createPushSwap($("psView"), store, {
+  program: () => pushSwapProgram((id) => { const own = store.get("code:" + id, null); return own != null && S.status[id] === "pass" ? own : null; }),
+  peek: (id) => { S.assisted[id] = true; store.set("assisted", S.assisted); renderRail(); },
+  open: (id) => openExercise(id),
+});
 function openPushSwap() {
   stop();
   exam.leave();
@@ -1377,8 +1400,8 @@ function coachInfo() {
     const n = S.exId, pack = packOf(n), fns = fnsOf(n);
     info.where = `${PACKS[pack].title} exercise ${fileOf(n)} (subject ${PACKS[pack].subject})`;
     info.goal = EX[n].goal;
-    info.prototypes = fns.map((f) => CATALOG[f].proto);
-    if (kindOf(n) === "c") info.allowed = [...new Set(fns.flatMap((f) => CATALOG[f].allowed))];
+    info.prototypes = fns.map((f) => specOf(f).proto);
+    if (kindOf(n) === "c") info.allowed = [...new Set(fns.flatMap((f) => specOf(f).allowed))];
     const present = new Set(S.code.split("\n").map((l) => PLACEHOLDER_RE.exec(l)).filter(Boolean).map((m) => +m[2]));
     const step = refOf(n).blocks.find((b) => present.has(b.n));
     if (step) info.step = step.purpose; // the same words the step bar shows
@@ -1397,7 +1420,7 @@ function coachInfo() {
 const coach = createCoach({ store, info: coachInfo, key: () => (S.mode === "ex" ? S.exId : "free") }, $);
 
 document.addEventListener("click", (e) => {
-  if (e.target.closest("#packPs")) { openPushSwap(); return; }
+  if (e.target.closest("[data-sim]")) { openPushSwap(); return; }
   if (e.target.closest("#psView")) return; // the simulator handles its own clicks
   const tm = e.target.closest("[data-term]");
   if (tm) { exam.run(tm.dataset.term); return; }
@@ -1558,7 +1581,8 @@ async function runTester(pack, codeOf, { undo = false } = {}) {
       if (kindOf(id) === "header") headerOk[id] = mandatoryOk(id, results);
     } else {
       files = filesFor(id, header);
-      results = (await runJobsInWorker(tests.map((t) => assemble({ code, harness: t, library: builtinLib(id), files })), 20000)) || tests.map(() => null);
+      const raw = await runJobsInWorker(tests.map((t) => jobFor(t, code, builtinLib(id), files)), 60000);
+      results = raw ? raw.map((r, k) => finishResult(tests[k], r)) : tests.map(() => null);
     }
     if (S.testerRun !== run) return;
     const m = marks(tests, results);
@@ -1592,7 +1616,7 @@ function undoImport() {
 }
 
 const savedCode = (id) => store.get("code:" + id, null);
-$("testerBtn").addEventListener("click", () => runTester(packOf(S.exId), savedCode));
+$("testerBtn").addEventListener("click", () => runTester(packNow(), savedCode));
 $("importDlg").addEventListener("close", () => { S.testerRun = (S.testerRun || 0) + 1; });
 $("importDlg").addEventListener("click", (e) => {
   e.stopPropagation(); // its buttons carry data-pack and data-ex-like attributes of their own
@@ -1635,9 +1659,10 @@ function verifyProgress() {
   const jobs = [];
   for (const n of names.filter((x) => kindOf(x) === "c")) {
     const code = store.get("code:" + n, ""), files = filesFor(n, header);
-    for (const t of testsOf(n)) if (!t.bonus) jobs.push({ n, files, a: assemble({ code, harness: t, library: builtin(n), files }) });
+    for (const t of testsOf(n)) if (!t.bonus) jobs.push({ n, t, files, a: jobFor(t, code, builtin(n), files) });
   }
-  const done = (results) => {
+  const done = (raw) => {
+    const results = raw.map((r, k) => finishResult(jobs[k].t, r));
     const byEx = {}, files = {};
     jobs.forEach((j, k) => { (byEx[j.n] = byEx[j.n] || []).push(results[k]); files[j.n] = j.files; status[j.n] = status[j.n] === "fail" || !results[k].ok ? "fail" : "pass"; });
     for (const n of Object.keys(byEx)) if (status[n] === "pass" && blockersFor(n, store.get("code:" + n, ""), byEx[n], files[n]).length) status[n] = "fail";
@@ -1648,7 +1673,7 @@ function verifyProgress() {
   if (!jobs.length) { done([]); return; }
   try {
     const w = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
-    const timer = setTimeout(() => w.terminate(), 20000);
+    const timer = setTimeout(() => w.terminate(), 60000);
     w.onmessage = (ev) => { clearTimeout(timer); w.terminate(); done(ev.data.tests); };
     w.onerror = () => { clearTimeout(timer); w.terminate(); };
     w.postMessage({ id: "verify", tests: jobs.map((j) => j.a) });

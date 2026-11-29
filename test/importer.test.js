@@ -31,7 +31,15 @@ test("get_next_line: the bonus utils file is explained", () => {
   assert.match(p.ignored[0].why, /same as get_next_line_utils/);
 });
 
+test("push_swap: its files by name, even with a libft inside", () => {
+  const p = planImport([...folder(["push_swap.h", "Makefile", "main.c", "stack.c", "sort.c"]), ...folder(["libft.h", "ft_strlen.c"], "proj/libft/")]);
+  assert.equal(p.pack, "push_swap");
+  assert.deepEqual(p.matches.map((m) => m.file).sort(), ["Makefile", "main.c", "push_swap.h", "stack.c"]);
+  assert.ok(p.missing.includes("parse.c"));
+  assert.ok(p.ignored.some((x) => x.path === "proj/sort.c"));
+});
+
 test("a folder without a project header is refused", () => {
-  assert.match(planImport(folder(["main.c", "push_swap.h"])).error, /No libft\.h, ft_printf\.h or get_next_line\.h/);
+  assert.match(planImport(folder(["main.c", "test.h"])).error, /No libft\.h, ft_printf\.h, get_next_line\.h or push_swap\.h/);
   assert.ok(wanted("a.c") && wanted("x.h") && wanted("Makefile") && !wanted("a.out") && !wanted("README.md"));
 });

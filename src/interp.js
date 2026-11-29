@@ -382,6 +382,12 @@ function makeBuiltins(I) {
       I.outLen = 0; I.stdout = "";
       return intv(ok ? 1 : 0);
     }),
+    __expect_err: B(T.int, [P.cc, P.cc], ([exp, what]) => {
+      const e = I.cs(exp.v), ok = I.stderr === e;
+      I.expect(ok, `${I.cs(what.v)}: expected on stderr ${JSON.stringify(e)}, got ${JSON.stringify(I.stderr)}`);
+      I.outLen = 0; I.stderr = "";
+      return intv(ok ? 1 : 0);
+    }),
     // the exact size malloc was asked for, as the moulinette and community testers check
     __expect_alloc: B(T.int, [P.v, T.ulong, P.cc], ([p, size, what]) => {
       const label = I.cs(what.v), want = Number(size.v);

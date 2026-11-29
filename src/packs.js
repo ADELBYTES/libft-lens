@@ -15,6 +15,7 @@ export const PACK_RULES = {
   libft: { libft: true, staticHelpers: true, noGlobals: true, helperAllowed: ["malloc", "free", "write"] },
   ft_printf: { libft: true, staticHelpers: false, noGlobals: false, helperAllowed: ["malloc", "free", "write"] },
   get_next_line: { libft: false, staticHelpers: false, noGlobals: true, helperAllowed: ["read", "malloc", "free"] },
+  push_swap: { libft: true, staticHelpers: false, noGlobals: true, helperAllowed: ["read", "write", "malloc", "free", "exit"] },
 };
 
 export const PACK_PARTS = { pf: "ft_printf", gnl: "get_next_line", gnlb: "Bonus · many files" };

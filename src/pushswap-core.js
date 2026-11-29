@@ -152,9 +152,9 @@ export function grade(n, total) {
   return total < t[0] ? "excellent" : total < t[1] ? "good" : total < t[2] ? "pass" : "too many operations";
 }
 
-export function randomNumbers(n, range = 10000) {
+export function randomNumbers(n, range = 10000, random = Math.random) {
   const set = new Set();
-  while (set.size < n) set.add(Math.floor(Math.random() * range * 2) - range);
+  while (set.size < n) set.add(Math.floor(random() * range * 2) - range);
   return [...set];
 }
 

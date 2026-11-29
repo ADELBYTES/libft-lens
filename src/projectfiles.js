@@ -11,7 +11,13 @@ import { parseMakefile, expandVars, simulate } from "./make.js";
 const GNL_FIELDS = ["buffer", "line", "start", "end", "length", "capacity"];
 const libftFiles = (parts) => () => Object.keys(CATALOG).filter((n) => CATALOG[n].pack === "libft" && parts.includes(CATALOG[n].part)).map((n) => n + ".c");
 
+// the names and numbers the built-in push_swap files rely on
+const PS_DEFINES = { SA: 0, SB: 1, SS: 2, PA: 3, PB: 4, RA: 5, RB: 6, RR: 7, RRA: 8, RRB: 9, RRR: 10, S_ADAPTIVE: 0, S_SIMPLE: 1, S_MEDIUM: 2, S_COMPLEX: 3, OUT_SIZE: 4096 };
+const PS_SOURCES = ["stack.c", "output.c", "parse_utils.c", "parse.c", "msort.c", "setup.c", "helpers.c", "strategies.c", "medium.c", "bench.c", "main.c"];
+
 export const PROJECT_FILES = {
+  "ps:push_swap.h": { kind: "header", pack: "push_swap", file: "push_swap.h", protos: "the project's prototype", types: { t_stack: ["v", "cap", "top", "size"], t_ps: ["a", "b", "n", "strategy", "used", "bench", "mistakes", "counts", "len", "out"] }, defines: PS_DEFINES },
+  "ps:Makefile": { kind: "make", pack: "push_swap", file: "Makefile", name: "push_swap", header: "push_swap.h", program: true, sources: () => PS_SOURCES },
   "libft.h": { kind: "header", pack: "libft", file: "libft.h", types: { t_list: ["content", "next"] } },
   "ft_printf.h": { kind: "header", pack: "ft_printf", file: "ft_printf.h", types: {} },
   "get_next_line.h": { kind: "header", pack: "get_next_line", file: "get_next_line.h", types: { t_gnl: GNL_FIELDS } },
@@ -61,7 +67,7 @@ export function headerTests(id) {
       });
       return ok(!msgs.length, msgs.slice(0, 4));
     } },
-    { name: "declares every function with the subject's prototype", run(text) {
+    { name: `declares every function with ${spec.protos || "the subject's prototype"}`, run(text) {
       return compiled(text, (program) => {
         const protos = new Map(program.items.filter((it) => it.k === "proto").map((p) => [p.name, p]));
         const missing = fns().filter((n) => !protos.has(n));
@@ -91,6 +97,16 @@ export function headerTests(id) {
         return ok(!msgs.length, msgs);
       });
     } },
+    ...(spec.defines ? [{ name: "#defines the operation and strategy numbers, and OUT_SIZE", run(text) {
+      const code = noComments(text);
+      const msgs = [];
+      for (const [name, value] of Object.entries(spec.defines)) {
+        const m = new RegExp(`^#[ \\t]*define[ \\t]+${name}[ \\t]+(\\S+)`, "m").exec(code);
+        if (!m) msgs.push(`# define ${name} ${value} is missing.`);
+        else if (m[1] !== String(value)) msgs.push(`${name} is ${m[1]}; the other files expect ${value}.`);
+      }
+      return ok(!msgs.length, msgs.slice(0, 5));
+    } }] : []),
     { name: "follows the Norm's layout", run(text) {
       const msgs = [];
       text.split("\n").forEach((l, k) => {
@@ -147,7 +163,18 @@ export function makeTests(id) {
       const lack = spec.sources().filter((f) => !built.has(f));
       return ok(!lack.length, [r.errors[0] || `make does not compile ${lack.slice(0, 6).join(", ")}${lack.length > 6 ? ` and ${lack.length - 6} more` : ""}.`]);
     } },
-    { name: `builds ${spec.name} with ar`, run(text) {
+    spec.program ? { name: `links ${spec.name} with cc`, run(text) {
+      const mf = read(text);
+      const name = expandVars("$(NAME)", mf.vars);
+      if (name !== spec.name) return ok(false, [name ? `NAME is ${name}; the subject asks for ${spec.name}.` : `Set NAME = ${spec.name}.`]);
+      const files = makeEnv(spec);
+      const [r] = run(mf, ["all"], files);
+      const link = r.commands.find((c) => { const w = words(c), o = w.indexOf("-o"); return /^cc\s/.test(c) && !w.includes("-c") && o >= 0 && w[o + 1] === spec.name; });
+      if (!link || !files.has(spec.name)) return ok(false, [r.errors[0] || `No cc command links ${spec.name}: the objects are linked with cc … -o ${spec.name}.`]);
+      const objs = spec.sources().map((f) => f.replace(/\.c$/, ".o"));
+      const lack = objs.filter((o) => !words(link).includes(o));
+      return ok(!lack.length, [`The link command leaves out ${lack.slice(0, 4).join(", ")}${lack.length > 4 ? "…" : ""}.`]);
+    } } : { name: `builds ${spec.name} with ar`, run(text) {
       const mf = read(text);
       const name = expandVars("$(NAME)", mf.vars);
       if (name !== spec.name) return ok(false, [name ? `NAME is ${name}; the subject asks for ${spec.name}.` : `Set NAME = ${spec.name}.`]);

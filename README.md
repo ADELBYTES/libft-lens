@@ -7,7 +7,7 @@
 
 <p align="center">
   <b>Write libft yourself, then watch your C run: every pointer, every byte, every loop.</b><br>
-  A free practice space for the 42 projects libft, ft_printf and get_next_line. Hints, never answers.
+  A free practice space for the 42 projects libft, ft_printf, get_next_line and push_swap. Hints, never answers.
 </p>
 
 <p align="center">
@@ -75,7 +75,7 @@ A few tips that make it stick:
 
 - **Try before you reveal.** Ask "Stuck?" for a question first. Reveal a step's explanation next, then the blanks. Use the full code only as a last resort.
 - **Redo the ones you revealed.** Exercises where you showed the code get a ring on the rail. Write them again from scratch a day later.
-- **Test your whole project.** **Run the tester** goes through every file of the project and prints one line per file with numbered checks, OK or KO (MOK/MKO for exact malloc sizes), like the community testers. **Load a project folder** does the same on your own libft, ft_printf or get_next_line folder, in your browser, and can be undone.
+- **Test your whole project.** **Run the tester** goes through every file of the project and prints one line per file with numbered checks, OK or KO (MOK/MKO for exact malloc sizes), like the community testers. **Load a project folder** does the same on your own libft, ft_printf, get_next_line or push_swap folder, in your browser, and can be undone.
 - **Confirm for real.** Before you submit, compile with `cc -Wall -Wextra -Werror` and run `norminette`. This tool is strong evidence, not a guarantee.
 
 ## What you can practise
@@ -85,13 +85,15 @@ A few tips that make it stick:
 | **libft** (subject v19.3) | `libft.h`, the `Makefile`, then all 43 functions: Part 1, Part 2 and the bonus lists | Strings byte by byte, `'\0'`, pointers into arrays, `malloc` blocks, linked-list nodes |
 | **ft_printf** (v12.1) | `ft_printf.h`, `ft_print_chars.c`, `ft_print_numbers.c`, `ft_print_hex.c`, `ft_printf.c` and the `Makefile` | The `...` arguments and which one the next `va_arg` takes; output compared with the real `printf` |
 | **get_next_line** (v14.3) | `get_next_line.h`, `get_next_line_utils.c`, `get_next_line.c`, then the bonus: `get_next_line_bonus.h` and `get_next_line_bonus.c` | The file with a read cursor, each `read()` filling your buffer, and the `static` state surviving between calls |
-| **push_swap** (v1.2) | A simulator: the subject's example, Selection, Chunk, Radix and Adaptive strategies, your own output, and a reference push_swap in C run right in the page | Both stacks animated operation by operation, the disorder score, OK/KO like the checker, `--bench`, and operation counts against the subject's targets |
+| **push_swap** (v1.2) | `push_swap.h`, the `Makefile`, then 11 files: stacks and operations, parsing, ranks and disorder, the simple, medium and complex sorts, `--bench` and `main`. `main.c` runs the whole program on real arguments, judged like the checker | The stacks as ring buffers in memory, and a simulator: both stacks animated operation by operation, the disorder score, OK/KO, operation counts against the subject's targets, and your own push_swap run in the page |
 
-The reference push_swap in [`projects/push_swap`](projects/push_swap) follows subject v1.2 and the Norm. It has four strategies (O(n²), O(n√n), O(n log n) and adaptive by disorder), `--bench`, the subject's errors and a Makefile that does not relink. Its chunk sort averages 582 operations for 100 numbers and 5,073 for 500 (both under the "excellent" targets). Read [its README](projects/push_swap/README.md) after you have built your own.
+The push_swap exercises are built from the reference in [`projects/push_swap`](projects/push_swap), which follows subject v1.2 and the Norm. In the simulator, **Your push_swap** runs your files once they pass, with the built-in ones for the rest.
+
+The reference has four strategies (O(n²), O(n√n), O(n log n) and adaptive by disorder), `--bench`, the subject's errors and a Makefile that does not relink. Its chunk sort averages 582 operations for 100 numbers and 5,073 for 500 (both under the "excellent" targets). Read [its README](projects/push_swap/README.md) after you have built your own.
 
 Tests tagged **tester** check what the community testers check before an evaluation, such as malloc being asked for exactly the right number of bytes. They are written for libft Lens, in the spirit of Tripouille's testers.
 
-The exercises follow a real project that passed, file by file. You write the header and the Makefile too. The Makefile is checked like an evaluation: the rules, the flags, every file compiled and no relinking. The Output panel shows what `make` would print. Until your header passes its checks, your other files use the built-in one, so a typo in it never blocks you.
+The libft, ft_printf and get_next_line exercises follow real projects that passed, file by file; push_swap follows the reference above. You write the header and the Makefile too. The Makefile is checked like an evaluation: the rules, the flags, every file compiled and no relinking. The Output panel shows what `make` would print. Until your header passes its checks, your other files use the built-in one, so a typo in it never blocks you.
 
 Each exercise is checked like an evaluation: tests from the subject and the man pages (empty strings, overlapping memory, `INT_MIN`, `BUFFER_SIZE` from 1 to 9999, `malloc` failing), plus the prototype, forbidden functions, what `cc -Wall -Wextra -Werror` would refuse, the subject's rules and a partial Norm.
 
@@ -133,7 +135,7 @@ The **Exam 02** tab works like an exam shell: a terminal beside the editor, with
 
 - **A C interpreter written from scratch** in plain JavaScript (lexer, preprocessor, parser and tracing interpreter, about 2,000 lines). It models a 64-bit process byte by byte, which is what lets it catch memory bugs at the exact line and draw every step.
 - **No dependencies and no build step.** About 7,900 lines of hand-written HTML, CSS and JavaScript, served as static files.
-- **Content checked by its own tests.** 189 automated tests. All 56 Exam 02 references pass their own grading. For all 56 project exercises (C files, headers and Makefiles) they prove that the reference solution passes every test, compiles cleanly, follows the Norm and the subject's rules, and does not leak when `malloc` fails, and that every starter fails until the student writes code.
+- **Content checked by its own tests.** 215 automated tests. All 56 Exam 02 references pass their own grading. For all 69 project exercises (C files, headers and Makefiles) they prove that the reference solution passes every test, compiles cleanly, follows the Norm and the subject's rules, and does not leak when `malloc` fails, and that every starter fails until the student writes code.
 - **A small `make` of its own.** Makefiles are read and run against an in-memory file list (variables, pattern rules, `$@ $< $^`, `.PHONY`), which is how relinking and `clean`/`fclean` are checked without a shell.
 - **Responsive under load.** Student code runs in a Web Worker with step, output and allocation limits and a watchdog, so an infinite loop never freezes the page.
 - **Animation without a framework.** Memory changes animate with a measure-then-animate (FLIP) approach on stable keys; pointer arrows interpolate between old and new targets.
@@ -176,7 +178,7 @@ Your code never leaves your computer: it runs in your browser, and files and pro
 
 ### Roadmap
 
-Next: running your own push_swap C files in the simulator, and the coach running in the browser with WebGPU. Later: a C Piscine pack, the ft_printf bonus flags, more of the C language, progress export, offline install and translations. Details in the [roadmap](https://adelbytes.github.io/libft-lens/docs.html#roadmap).
+Next: testing a push_swap folder whose files have your own names, and the coach running in the browser with WebGPU. Later: a C Piscine pack, the ft_printf bonus flags, more of the C language, progress export, offline install and translations. Details in the [roadmap](https://adelbytes.github.io/libft-lens/docs.html#roadmap).
 
 ### Contributing
 

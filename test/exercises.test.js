@@ -7,19 +7,22 @@ import { run } from "../src/interp.js";
 import { summarize } from "../src/worker.js";
 import { CATALOG } from "../src/libft.js";
 import { checkFunction, normCheck, fileCheck, linkable } from "../src/checks.js";
-import { kindOf, fnsOf, exOfFn, packOf, refOf, testsOf, filesFor } from "../src/project.js";
+import { kindOf, fnsOf, exOfFn, packOf, refOf, testsOf, filesFor, jobFor, finishResult } from "../src/project.js";
 
 // link like the app does: whole files of the same project, plus libft where the subject allows it
 const libraryFor = (owner) => (fn) => {
   const ex = exOfFn(fn);
   return ex && ex !== owner && linkable(fn, packOf(owner)) ? { code: refOf(ex).full, from: "reference", unit: ex } : null;
 };
-const runTest = (code, t, owner) => summarize(run(compile(assemble({ code, harness: t, library: libraryFor(owner), files: filesFor(owner) })), { trace: false, quietFiles: ["lib"] }));
+const runTest = (code, t, owner) => {
+  const job = jobFor(t, code, libraryFor(owner), filesFor(owner));
+  return finishResult(t, summarize(run(compile(job), { trace: false, quietFiles: ["lib"], argv: job.argv, maxSteps: job.maxSteps || 300000 })));
+};
 const C_FILES = ALL.filter((n) => kindOf(n) === "c");
 
 test("every function in the subjects belongs to one exercise, and every exercise has tests", () => {
   assert.equal(ORDER.length, 43);
-  assert.deepEqual([PACKS.libft.order.length, PACKS.ft_printf.order.length, PACKS.get_next_line.order.length], [45, 6, 5]);
+  assert.deepEqual([PACKS.libft.order.length, PACKS.ft_printf.order.length, PACKS.get_next_line.order.length, PACKS.push_swap.order.length], [45, 6, 5, 13]);
   for (const fn of Object.keys(CATALOG)) {
     const ex = exOfFn(fn);
     assert.ok(ex && ALL.includes(ex) && fnsOf(ex).includes(fn), `${fn} is defined by ${ex}`);
@@ -45,8 +48,9 @@ for (const n of C_FILES) {
     for (const name of fnsOf(n)) {
       const fn = program.items.find((it) => it.k === "func" && it.name === name);
       assert.ok(fn, `${n} defines ${name}`);
-      const chk = checkFunction(program, fn);
-      assert.equal(chk.protoOk, true, `${name} prototype: ${chk.got} vs ${chk.expected}`);
+      const chk = checkFunction(program, fn, { pack: packOf(n) });
+      // push_swap's main has no subject prototype
+      if (name !== "main") assert.equal(chk.protoOk, true, `${name} prototype: ${chk.got} vs ${chk.expected}`);
       assert.deepEqual(chk.forbidden, [], `${name} uses only allowed functions`);
     }
     assert.deepEqual(normCheck(program, full), [], `${n} passes the partial Norm check`);

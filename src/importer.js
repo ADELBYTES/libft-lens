@@ -9,7 +9,7 @@ export const MAX_FILE = 256 * 1024;
 export const wanted = (name) => /\.(c|h)$/.test(name) || name === "Makefile";
 
 // the project is told by its header; get_next_line and ft_printf folders often carry a libft too
-const HEADERS = [["get_next_line.h", "get_next_line"], ["get_next_line_bonus.h", "get_next_line"], ["ft_printf.h", "ft_printf"], ["libft.h", "libft"]];
+const HEADERS = [["push_swap.h", "push_swap"], ["get_next_line.h", "get_next_line"], ["get_next_line_bonus.h", "get_next_line"], ["ft_printf.h", "ft_printf"], ["libft.h", "libft"]];
 const NOTES = { "get_next_line_utils_bonus.c": "the same as get_next_line_utils.c here" };
 
 // files: [{ path, name, text }] → { pack, matches, ignored, missing } or { error }
@@ -18,7 +18,7 @@ export function planImport(files) {
   const byName = new Map();
   for (const f of [...files].sort((x, y) => depth(x) - depth(y))) if (!byName.has(f.name)) byName.set(f.name, f);
   const found = HEADERS.find(([h]) => byName.has(h));
-  if (!found) return { error: "No libft.h, ft_printf.h or get_next_line.h in this folder. Choose the folder of one project (the one with its header and Makefile)." };
+  if (!found) return { error: "No libft.h, ft_printf.h, get_next_line.h or push_swap.h in this folder. Choose the folder of one project (the one with its header and Makefile)." };
   const pack = found[1];
   const matches = [], missing = [], used = new Set();
   for (const id of PACKS[pack].order) {

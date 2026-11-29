@@ -9,8 +9,9 @@
 // any subset of them is filled in. See blocks.js for how they are expanded.
 
 import { EX_MORE, ORDERS, PACK_PARTS } from "./packs.js";
+import { EX_PS, ORDER_PS, PS_PARTS } from "./pushswap-pack.js";
 
-export const PARTS = { files: "Project files", 1: "Part 1 · libc", 2: "Part 2 · additional", 3: "Bonus · lists", ...PACK_PARTS };
+export const PARTS = { files: "Project files", 1: "Part 1 · libc", 2: "Part 2 · additional", 3: "Bonus · lists", ...PACK_PARTS, ...PS_PARTS };
 
 export const ORDER = [
   "ft_isalpha", "ft_isdigit", "ft_isalnum", "ft_isascii", "ft_isprint", "ft_toupper", "ft_tolower",
@@ -1600,12 +1601,13 @@ t_list	*ft_lstmap(t_list *lst, void *(*f)(void *), void (*del)(void *))
   },
 };
 
-Object.assign(EX, EX_MORE);
+Object.assign(EX, EX_MORE, EX_PS);
 
 // the projects, each with its own rail of exercises
 export const PACKS = {
   libft: { title: "libft", subject: "v19.3", order: ["libft.h", "libft:Makefile", ...ORDER] },
   ft_printf: { title: "ft_printf", subject: "v12.1", order: ORDERS.ft_printf },
   get_next_line: { title: "get_next_line", subject: "v14.3", order: ORDERS.get_next_line },
+  push_swap: { title: "push_swap", subject: "v1.2", order: ORDER_PS },
 };
 export const ALL = Object.values(PACKS).flatMap((p) => p.order);

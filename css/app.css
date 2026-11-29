@@ -508,7 +508,8 @@ body[data-mode="exam"] .v-code { display: block !important; }
 .eb-pre.code { white-space: pre; overflow-x: auto; }
 
 /* ---------------- push_swap: the simulator tab (by monorall & amrelhaj) ---------------- */
-body[data-mode="ps"] main.grid, body[data-mode="ps"] .mviews, body[data-mode="ps"] #exSearch, body[data-mode="ps"] #railTrack { display: none !important; }
+body[data-mode="ps"] main.grid, body[data-mode="ps"] .mviews, body[data-mode="ps"] #exSearch { display: none !important; }
+.rail .sim-item { padding-left: 10px; font-weight: 700; }
 .ps { --ps-a: var(--ok); --ps-b: var(--accent); max-width: 1100px; margin: 0 auto 24px; padding: 14px 16px 18px; }
 .ps-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .ps-tabs button { font: inherit; font-size: 13px; font-weight: 700; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
@@ -611,4 +612,6 @@ body[data-mode="ps"] main.grid, body[data-mode="ps"] .mviews, body[data-mode="ps
 .ps-src { max-height: 420px; }
 .ps-files { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
 .ps-files .chip-btn { font-family: var(--font-code); font-size: 12px; padding: 3px 8px; }
+.ps-peek { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; border: 1px dashed var(--line); border-radius: 8px; font-size: 13.5px; }
+.ps-peek p { margin: 0; flex: 1 1 280px; }
 .term .t-dir { color: #79c0ff; font-weight: 600; }

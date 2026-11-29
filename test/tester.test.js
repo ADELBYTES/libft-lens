@@ -35,3 +35,14 @@ test("a file is OK only when every mandatory mark is OK; bonus marks never fail 
   assert.equal(fileVerdict([{ name: "a" }, { name: "b", bonus: true }], marks([{ name: "a" }, { name: "b", bonus: true }], [good, bad])), "OK");
   assert.equal(fileVerdict([{ name: "a" }], marks([{ name: "a" }], [bad])), "KO");
 });
+
+test("a judged program test still says CRASH, TIMEOUT or LEAKS.KO", () => {
+  const judged = (over) => ({ ok: false, msgs: ["m"], checks: undefined, ...over });
+  const m = marks([{ name: "a" }, { name: "b" }, { name: "c" }, { name: "d" }], [
+    judged({ error: "NULL pointer dereference" }),
+    judged({ error: "Stopped after 3,000,000 steps. Is there a loop whose condition never becomes false?" }),
+    judged({ leaked: true }),
+    judged({}),
+  ]);
+  assert.deepEqual(m.map((x) => x.label), ["CRASH", "TIMEOUT", "LEAKS.KO", "KO"]);
+});

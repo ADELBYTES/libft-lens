@@ -5,19 +5,11 @@
 // inputs too big to draw as tiles.
 
 import { OPS, DESCRIPTIONS, apply, disorder, isSorted, STRATEGIES, adaptivePick, parseNumbers, parseOps, bench, grade, randomNumbers } from "./pushswap-core.js";
-import { assemble } from "./program.js";
 
-// the reference C implementation in projects/push_swap, run by the interpreter in a worker
-const C_DIR = "projects/push_swap/";
-const C_FILES = ["push_swap.h", "main.c", "parse.c", "parse_utils.c", "setup.c", "msort.c", "stack.c", "output.c", "helpers.c", "strategies.c", "medium.c", "bench.c", "Makefile", "README.md"];
-let sources = null;
-async function loadSources() {
-  if (!sources) {
-    const texts = await Promise.all(C_FILES.map((f) => fetch(C_DIR + f).then((r) => (r.ok ? r.text() : Promise.reject(new Error(f))))));
-    sources = Object.fromEntries(C_FILES.map((f, k) => [f, texts[k]]));
-  }
-  return sources;
-}
+// the write-up of the reference implementation in projects/push_swap
+const README = "README.md";
+let readme = null;
+const loadReadme = () => readme || (readme = fetch("projects/push_swap/" + README).then((r) => (r.ok ? r.text() : Promise.reject(new Error(README)))).catch((e) => { readme = null; throw e; }));
 function runInWorker(job, ms) {
   return new Promise((resolve) => {
     let w;
@@ -36,12 +28,15 @@ const SCENARIOS = {
   optimized: { label: "A shorter answer: 7 operations", input: [2, 1, 3, 6, 5, 8], moves: ["pb", "pb", "ra", "sa", "rrr", "pa", "pa"] },
   three: { label: "Three numbers: 2 operations", input: [3, 2, 1], moves: ["sa", "rra"] },
 };
-const MODES = [["example", "Example"], ["simple", "Selection"], ["medium", "Chunk"], ["complex", "Radix"], ["adaptive", "Adaptive"], ["manual", "Manual"], ["yours", "Your output"], ["c", "C push_swap"]];
+const MODES = [["example", "Example"], ["simple", "Selection"], ["medium", "Chunk"], ["complex", "Radix"], ["adaptive", "Adaptive"], ["manual", "Manual"], ["yours", "Your output"], ["c", "Your push_swap"]];
 
-export function createPushSwap(root, store) {
+// project.program() gives the C program built from the exercises; project.peek(id)
+// records that a built-in solution was looked at
+export function createPushSwap(root, store, project) {
   let mode = store.get("ps:mode", "example"), scenario = "official";
   let initial = [], moves = [], index = 0, timer = null, raf = null, label = "", error = "";
-  let cps = [], tiles = new Map(), built = false, cErr = "", cFile = "README.md", cBusy = false;
+  let cps = [], tiles = new Map(), built = false, cErr = "", cFile = README, cBusy = false;
+  const peeked = new Set();
 
   root.innerHTML = `
     <div class="ps-tabs" role="tablist" aria-label="Strategy">${MODES.map(([m, t]) => `<button role="tab" data-mode="${m}">${t}</button>`).join("")}</div>
@@ -67,8 +62,8 @@ export function createPushSwap(root, store) {
     <p class="ps-small">A manual operation replaces the rest of the planned sequence.</p>
     <section class="ps-code" id="psCode" hidden>
       <small class="ps-h">--bench, on standard error</small><pre class="ps-err" id="psErr"></pre>
-      <small class="ps-h">The C implementation: projects/push_swap (compile it with make)</small>
-      <div class="ps-files" id="psFiles"></div><pre class="ps-src" id="psSrc"></pre>
+      <small class="ps-h">The code that runs: each file is yours once its exercise passes (✓), until then the built-in one</small>
+      <div class="ps-files" id="psFiles"></div><div class="ps-peek" id="psPeek" hidden></div><pre class="ps-src" id="psSrc"></pre>
     </section>
     <footer class="ps-foot">push_swap simulator by monorall &amp; amrelhaj · subject v1.2</footer>`;
   const $ = (id) => root.querySelector("#" + id);
@@ -207,7 +202,7 @@ export function createPushSwap(root, store) {
     timer = setTimeout(tick, 100);
   }
 
-  // runs the C push_swap on the numbers with the chosen flag and --bench, then replays what it printed
+  // builds push_swap from the exercises, runs it with the chosen flag and --bench, then replays what it printed
   async function runC() {
     if (cBusy) return;
     stop();
@@ -217,22 +212,20 @@ export function createPushSwap(root, store) {
     if (flag === "--simple" && nums.length > 200) { error = "--simple on more than 200 numbers prints tens of thousands of operations: too slow to run here. Try --medium or --complex, or compile it with make."; render(); return; }
     cBusy = true; error = ""; cErr = "";
     $("psNote").textContent = `Running ./push_swap ${flag} --bench on ${nums.length} numbers, in your browser…`;
-    let r;
-    try {
-      const src = await loadSources();
-      const code = C_FILES.filter((f) => f.endsWith(".c")).map((f) => src[f]).join("\n");
-      r = await runInWorker({ ...assemble({ code, files: { "push_swap.h": src["push_swap.h"] } }), argv: [flag, "--bench", ...nums.map(String)], maxSteps: 40000000 }, 90000);
-    } catch (e) { r = { error: `Could not load the sources (${e.message}).` }; }
+    const { parts, job } = project.program();
+    const code = parts.filter((p) => p.file !== "Makefile"), yours = code.filter((p) => p.yours).length;
+    const whose = yours === code.length ? "your code" : yours ? `${yours} of your files, the rest built in` : "built-in code";
+    const r = await runInWorker({ ...job, argv: [flag, "--bench", ...nums.map(String)], maxSteps: 40000000 }, 90000);
     cBusy = false;
     initial = nums;
     if (!r) { error = "./push_swap ran for too long here and was stopped."; moves = []; }
-    else if (r.error) { error = `./push_swap stopped: ${r.error}`; moves = []; }
+    else if (r.error || r.out === undefined) { error = `./push_swap stopped: ${r.error || r.msgs.join(" ")}`; moves = []; }
     else {
       const ops = parseOps(r.out || "");
       moves = ops === "Error" ? [] : ops;
       if (ops === "Error") error = "The program printed something that is not an operation.";
       cErr = r.err || "";
-      label = `./push_swap ${flag} (C, run here)`;
+      label = `./push_swap ${flag} (${whose}, run here)`;
     }
     index = 0; cps = []; build(); render(); renderCode();
   }
@@ -242,8 +235,16 @@ export function createPushSwap(root, store) {
     box.hidden = mode !== "c";
     if (box.hidden) return;
     $("psErr").textContent = cErr || "(run it to see the --bench lines)";
-    $("psFiles").innerHTML = C_FILES.map((f) => `<button class="chip-btn${f === cFile ? " on" : ""}" data-cfile="${esc(f)}">${esc(f)}</button>`).join("");
-    loadSources().then((src) => { $("psSrc").textContent = src[cFile]; }).catch(() => { $("psSrc").textContent = "The sources could not be loaded."; });
+    const { parts } = project.program();
+    $("psFiles").innerHTML = [...parts.map((p) => [p.file, p.yours]), [README, false]].map(([f, yours]) => `<button class="chip-btn${f === cFile ? " on" : ""}" data-cfile="${esc(f)}"${yours ? ' title="your file"' : ""}>${yours ? "✓ " : ""}${esc(f)}</button>`).join("");
+    const part = parts.find((p) => p.file === cFile);
+    // a built-in solution stays covered until asked for: write yours first
+    const hidden = part && !part.yours && !peeked.has(part.id);
+    $("psPeek").hidden = !hidden;
+    $("psSrc").hidden = !!hidden;
+    if (hidden) $("psPeek").innerHTML = `<p>Your <b>${esc(part.file)}</b> does not pass yet, so the built-in one runs. Seeing it gives the answer to that exercise away.</p><button class="btn ghost" data-goex="${esc(part.id)}">Write it yourself</button> <button class="link" data-peek="${esc(part.id)}">Show it anyway</button>`;
+    else if (part) $("psSrc").textContent = part.code;
+    else loadReadme().then((text) => { if (cFile === README) $("psSrc").textContent = text; }).catch(() => { $("psSrc").textContent = "The write-up could not be loaded."; });
   }
 
   function setMode(m) {
@@ -268,6 +269,10 @@ export function createPushSwap(root, store) {
     if (e.target.id === "psRun") { store.set("ps:numbers", $("psNumbers").value); load(); if (big()) $("psSpeed").value = "0"; }
     const cf = e.target.closest("[data-cfile]");
     if (cf) { cFile = cf.dataset.cfile; renderCode(); return; }
+    const pk = e.target.closest("[data-peek]");
+    if (pk) { peeked.add(pk.dataset.peek); project.peek(pk.dataset.peek); renderCode(); return; }
+    const go = e.target.closest("[data-goex]");
+    if (go) { stop(); project.open(go.dataset.goex); return; }
     if (e.target.id === "psRunC") { store.set("ps:numbers", $("psNumbers").value); store.set("ps:flag", $("psFlag").value); runC(); return; }
     if (e.target.id === "psReplay") { store.set("ps:numbers", $("psNumbers").value); store.set("ps:yours", $("psYours").value); load(); }
     if (e.target.id === "psReset") { stop(); step(0); }
