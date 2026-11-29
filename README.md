@@ -85,7 +85,9 @@ A few tips that make it stick:
 | **libft** (subject v19.3) | `libft.h`, the `Makefile`, then all 43 functions: Part 1, Part 2 and the bonus lists | Strings byte by byte, `'\0'`, pointers into arrays, `malloc` blocks, linked-list nodes |
 | **ft_printf** (v12.1) | `ft_printf.h`, `ft_print_chars.c`, `ft_print_numbers.c`, `ft_print_hex.c`, `ft_printf.c` and the `Makefile` | The `...` arguments and which one the next `va_arg` takes; output compared with the real `printf` |
 | **get_next_line** (v14.3) | `get_next_line.h`, `get_next_line_utils.c`, `get_next_line.c`, then the bonus: `get_next_line_bonus.h` and `get_next_line_bonus.c` | The file with a read cursor, each `read()` filling your buffer, and the `static` state surviving between calls |
-| **push_swap** (v1.2) | A simulator: the subject's example, Selection, Chunk, Radix and Adaptive strategies, and your own output | Both stacks animated operation by operation, the disorder score, OK/KO like the checker, and operation counts against the subject's targets |
+| **push_swap** (v1.2) | A simulator: the subject's example, Selection, Chunk, Radix and Adaptive strategies, your own output, and a reference push_swap in C run right in the page | Both stacks animated operation by operation, the disorder score, OK/KO like the checker, `--bench`, and operation counts against the subject's targets |
+
+The reference push_swap in [`projects/push_swap`](projects/push_swap) follows subject v1.2 and the Norm. It has four strategies (O(n²), O(n√n), O(n log n) and adaptive by disorder), `--bench`, the subject's errors and a Makefile that does not relink. Its chunk sort averages 582 operations for 100 numbers and 5,073 for 500 (both under the "excellent" targets). Read [its README](projects/push_swap/README.md) after you have built your own.
 
 Tests tagged **tester** check what the community testers check before an evaluation, such as malloc being asked for exactly the right number of bytes. They are written for libft Lens, in the spirit of Tripouille's testers.
 
@@ -105,7 +107,7 @@ Run libft Lens locally with a model from [Ollama](https://ollama.com) (`ollama p
 
 The **Exam 02** tab works like an exam shell: a terminal beside the editor, with the 56 Exam Rank 02 subjects in four levels.
 
-- **Practice:** choose a level and get a random subject. Type `next` for another one, `tips` for hints, or `lens` to open your file in the visualizer. The **Subjects** tab is a file selector shaped like alexhiguera's repository (`Level_1/first_word/first_word.c`, `README.md`, `spanish.md`), with our tips above each file.
+- **Practice:** choose a level and get a random subject. Type `next` for another one, `tips` for hints, or `lens` to open your file in the visualizer. Every subject and its solution are also in `~/exam02` in the terminal (`ls`, `cd`, `cat`, `tree`), laid out like alexhiguera's repository. The **Subjects** tab is a file selector shaped like alexhiguera's repository (`Level_1/first_word/first_word.c`, `README.md`, `spanish.md`), with our tips above each file.
 - **Real exam:** levels 1 to 4 in a row against a 3-hour clock, with no visualizer.
 - **Commands:** `subject`, `grademe`, `cc -Wall -Wextra -Werror file.c`, `./a.out "some args" | cat -e`, `status`, `finish` and `help`.
 
@@ -131,7 +133,7 @@ The **Exam 02** tab works like an exam shell: a terminal beside the editor, with
 
 - **A C interpreter written from scratch** in plain JavaScript (lexer, preprocessor, parser and tracing interpreter, about 2,000 lines). It models a 64-bit process byte by byte, which is what lets it catch memory bugs at the exact line and draw every step.
 - **No dependencies and no build step.** About 7,900 lines of hand-written HTML, CSS and JavaScript, served as static files.
-- **Content checked by its own tests.** 183 automated tests. All 56 Exam 02 references pass their own grading. For all 56 project exercises (C files, headers and Makefiles) they prove that the reference solution passes every test, compiles cleanly, follows the Norm and the subject's rules, and does not leak when `malloc` fails, and that every starter fails until the student writes code.
+- **Content checked by its own tests.** 189 automated tests. All 56 Exam 02 references pass their own grading. For all 56 project exercises (C files, headers and Makefiles) they prove that the reference solution passes every test, compiles cleanly, follows the Norm and the subject's rules, and does not leak when `malloc` fails, and that every starter fails until the student writes code.
 - **A small `make` of its own.** Makefiles are read and run against an in-memory file list (variables, pattern rules, `$@ $< $^`, `.PHONY`), which is how relinking and `clean`/`fclean` are checked without a shell.
 - **Responsive under load.** Student code runs in a Web Worker with step, output and allocation limits and a watchdog, so an infinite loop never freezes the page.
 - **Animation without a framework.** Memory changes animate with a measure-then-animate (FLIP) approach on stable keys; pointer arrows interpolate between old and new targets.
@@ -174,7 +176,7 @@ Your code never leaves your computer: it runs in your browser, and files and pro
 
 ### Roadmap
 
-Next: running your own push_swap C code in the simulator, and the coach running in the browser with WebGPU. Later: a C Piscine pack, the ft_printf bonus flags, more of the C language, progress export, offline install and translations. Details in the [roadmap](https://adelbytes.github.io/libft-lens/docs.html#roadmap).
+Next: running your own push_swap C files in the simulator, and the coach running in the browser with WebGPU. Later: a C Piscine pack, the ft_printf bonus flags, more of the C language, progress export, offline install and translations. Details in the [roadmap](https://adelbytes.github.io/libft-lens/docs.html#roadmap).
 
 ### Contributing
 

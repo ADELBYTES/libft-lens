@@ -169,6 +169,7 @@
         <dt><code>cc -Wall -Wextra -Werror file.c</code> and <code>./a.out args | cat -e</code></dt><dd>Compile-check your file and run it with your own arguments, as you would in the exam.</dd>
         <dt><code>status</code>, <code>finish</code>, <code>help</code></dt><dd>Where you are and how much time is left, end the session, and the list of commands.</dd>
         <dt><code>lens args</code></dt><dd>Practice only: opens your file in Free code with those arguments, so you can step through it in the visualizer.</dd>
+        <dt><code>ls</code>, <code>cd</code>, <code>cat</code>, <code>tree</code>, <code>pwd</code></dt><dd>Your <code>~/rendu</code> and <code>~/subjects</code>, and, outside a real exam, <code>~/exam02</code>: every subject and solution laid out like alexhiguera's repository (<code>Level_1/first_word/first_word.c</code>, <code>README.md</code>, <code>spanish.md</code>).</dd>
         <dt><code>tips</code> and <code>solution</code></dt><dd>Practice only: hints for the current subject, and its complete reference solution (type it twice: try on your own first).</dd>
         <dt>The Subjects tab</dt><dd>A file selector shaped like alexhiguera's repository: <code>Level_1/</code> to <code>Level_4/</code>, a folder per exercise, and its files: the reference <code>.c</code>, any given <code>.h</code>, <code>README.md</code> (the subject) and <code>spanish.md</code> (the subject in Spanish). Our tips and <b>Practise this one</b> sit above the file you open. Closed during a real exam.</dd>
       </dl>
@@ -189,6 +190,7 @@
         <li><b>Selection, Chunk, Radix, Adaptive</b>: the four kinds of strategy the subject asks for, on your numbers or on 6, 100 or 500 random ones (100 or more are drawn as bars). Adaptive picks by disorder: below 0.2, between 0.2 and 0.5, and above.</li>
         <li><b>Manual</b>: run any operation yourself.</li>
         <li><b>Your output</b>: paste the operations your <code>push_swap</code> printed and replay them, with a <code>--bench</code>-style count of each operation and the subject's targets (under 700 operations for 100 numbers is excellent; under 5500 for 500).</li>
+        <li><b>C push_swap</b>: runs the reference push_swap written in C (in <code>projects/push_swap</code> of the repository) on your numbers with the strategy flag you pick, in the page, and replays what it prints. Its <code>--bench</code> lines and every source file are shown under the simulator. It follows the subject and the Norm; compile it with <code>make</code>.</li>
       </ul>
       <p>Numbers and operations are read the way <code>push_swap</code> and the checker read them: anything else is <code>Error</code>.</p>
     </section>
@@ -271,7 +273,7 @@
             <li>Exam 02: a terminal with practice by level and a timed real exam, graded against a reference</li>
             <li>Coach: a chat with a model on your own computer (Ollama or any OpenAI-compatible server) that explains and asks, never writes code</li>
             <li>Tester-style checks (exact malloc sizes and more) and loading a whole project folder</li>
-            <li>push_swap simulator (subject v1.2) and Exam 02 tips with the reference files</li>
+            <li>push_swap simulator (subject v1.2) with a reference push_swap in C, and Exam 02 tips with the reference files</li>
             <li>Variadic functions, files and <code>read()</code>, static memory and <code>BUFFER_SIZE</code> in the visualiser</li>
             <li>Live runs, step-through memory and flow views, step animations</li>
             <li>Memory error and leak detection, malloc failure tests</li>
@@ -281,7 +283,7 @@
         <div class="lane">
           <h3><span class="tag next">Next</span> More projects</h3>
           <ul>
-            <li><b>push_swap from your C code</b>: run your own push_swap in the simulator, with your strategies' complexity measured.</li>
+            <li><b>push_swap from your own C files</b>: load your push_swap folder and watch it in the simulator, with your strategies' complexity measured.</li>
             <li><b>Coach in the browser</b>: a small model running fully in the page with WebGPU, for the website too.</li>
           </ul>
         </div>
