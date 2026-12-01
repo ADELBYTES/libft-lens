@@ -4,6 +4,7 @@
 
 import { PACKS } from "./exercises.js";
 import { fileOf } from "./project.js";
+import { linkFolder } from "./folder.js";
 
 export const MAX_FILE = 256 * 1024;
 export const wanted = (name) => /\.(c|h)$/.test(name) || name === "Makefile";
@@ -17,7 +18,9 @@ export function planImport(files) {
   const depth = (f) => f.path.split("/").length;
   const byName = new Map();
   for (const f of [...files].sort((x, y) => depth(x) - depth(y))) if (!byName.has(f.name)) byName.set(f.name, f);
-  const found = HEADERS.find(([h]) => byName.has(h));
+  // a push_swap folder is told by its Makefile too, since its header may have any name and a libft may sit inside
+  const top = [...files].filter((f) => f.name === "Makefile").sort((x, y) => depth(x) - depth(y))[0];
+  const found = top && /^\s*NAME\s*[:?]?=\s*push_swap\s*$/m.test(top.text) ? ["Makefile", "push_swap"] : HEADERS.find(([h]) => byName.has(h));
   if (!found) return { error: "No libft.h, ft_printf.h, get_next_line.h or push_swap.h in this folder. Choose the folder of one project (the one with its header and Makefile)." };
   const pack = found[1];
   const matches = [], missing = [], used = new Set();
@@ -27,5 +30,6 @@ export function planImport(files) {
     else missing.push(fileOf(id));
   }
   const ignored = files.filter((f) => !used.has(f)).map((f) => ({ path: f.path, why: NOTES[f.name] || (byName.get(f.name) !== f ? "another copy of the same file name" : "not an exercise of this project") }));
-  return { pack, matches, ignored, missing };
+  // push_swap files can have any names: the whole program, linked from main
+  return pack === "push_swap" ? { pack, matches, ignored, missing, whole: linkFolder(files) } : { pack, matches, ignored, missing };
 }

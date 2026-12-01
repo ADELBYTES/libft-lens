@@ -124,13 +124,17 @@ export function headerTests(id) {
 /* ---------------- Makefiles ---------------- */
 
 function makeEnv(spec, extra = []) {
-  return new Map([...spec.sources(), ...(spec.bonus ? spec.bonus() : []), spec.header, "Makefile", ...extra].map((f) => [f, 1]));
+  return new Map([...spec.sources(), ...(spec.bonus ? spec.bonus() : []), spec.header, "Makefile", ...(spec.extra || []), ...extra].map((f) => [f, 1]));
 }
 
-const compiles = (cmds) => cmds.filter((c) => /\s-c\b/.test(c));
+// commands that compile C: with -c, or straight from .c files to a program
+const compiles = (cmds) => cmds.filter((c) => /^\S*cc\s/.test(c) && (/\s-c\b/.test(c) || /\.c(\s|$)/.test(c)));
+const baseName = (p) => p.split("/").pop();
 
-export function makeTests(id) {
-  const spec = PROJECT_FILES[id];
+export const makeTests = (id) => makeTestsFor(PROJECT_FILES[id]);
+
+// spec: { name, header, sources(), bonus?(), program?, extra? } (see PROJECT_FILES)
+export function makeTestsFor(spec) {
   const read = (text) => parseMakefile(text);
   const run = (mf, goals, files) => goals.map((g) => simulate(mf, g, files));
   const tests = [
@@ -171,8 +175,9 @@ export function makeTests(id) {
       const [r] = run(mf, ["all"], files);
       const link = r.commands.find((c) => { const w = words(c), o = w.indexOf("-o"); return /^cc\s/.test(c) && !w.includes("-c") && o >= 0 && w[o + 1] === spec.name; });
       if (!link || !files.has(spec.name)) return ok(false, [r.errors[0] || `No cc command links ${spec.name}: the objects are linked with cc … -o ${spec.name}.`]);
-      const objs = spec.sources().map((f) => f.replace(/\.c$/, ".o"));
-      const lack = objs.filter((o) => !words(link).includes(o));
+      // objects may live in a folder of their own (obj/x.o), or the .c files may be linked directly
+      const linked = new Set(words(link).map(baseName));
+      const lack = spec.sources().map(baseName).filter((c) => !linked.has(c.replace(/\.c$/, ".o")) && !linked.has(c)).map((c) => c.replace(/\.c$/, ".o"));
       return ok(!lack.length, [`The link command leaves out ${lack.slice(0, 4).join(", ")}${lack.length > 4 ? "…" : ""}.`]);
     } } : { name: `builds ${spec.name} with ar`, run(text) {
       const mf = read(text);
@@ -226,7 +231,7 @@ export function makeTests(id) {
 
 // What the student would see in a terminal: make, then make again.
 export function makeDryRun(id, text) {
-  const spec = PROJECT_FILES[id];
+  const spec = typeof id === "string" ? PROJECT_FILES[id] : id;
   const mf = parseMakefile(text);
   if (mf.errors.length) return `$ make\nMakefile:${mf.errors[0].line}: *** ${mf.errors[0].msg}.  Stop.\n`;
   const files = makeEnv(spec);

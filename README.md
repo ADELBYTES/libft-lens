@@ -75,7 +75,7 @@ A few tips that make it stick:
 
 - **Try before you reveal.** Ask "Stuck?" for a question first. Reveal a step's explanation next, then the blanks. Use the full code only as a last resort.
 - **Redo the ones you revealed.** Exercises where you showed the code get a ring on the rail. Write them again from scratch a day later.
-- **Test your whole project.** **Run the tester** goes through every file of the project and prints one line per file with numbered checks, OK or KO (MOK/MKO for exact malloc sizes), like the community testers. **Load a project folder** does the same on your own libft, ft_printf, get_next_line or push_swap folder, in your browser, and can be undone.
+- **Test your whole project.** **Run the tester** goes through every file of the project and prints one line per file with numbered checks, OK or KO (MOK/MKO for exact malloc sizes), like the community testers. **Load a project folder** does the same on your own libft, ft_printf, get_next_line or push_swap folder, in your browser, and can be undone. A push_swap folder is tested whole, whatever its files are called: your program runs the push_swap tests, and your Makefile and each file get the evaluation's checks.
 - **Confirm for real.** Before you submit, compile with `cc -Wall -Wextra -Werror` and run `norminette`. This tool is strong evidence, not a guarantee.
 
 ## What you can practise
@@ -135,7 +135,7 @@ The **Exam 02** tab works like an exam shell: a terminal beside the editor, with
 
 - **A C interpreter written from scratch** in plain JavaScript (lexer, preprocessor, parser and tracing interpreter, about 2,000 lines). It models a 64-bit process byte by byte, which is what lets it catch memory bugs at the exact line and draw every step.
 - **No dependencies and no build step.** About 7,900 lines of hand-written HTML, CSS and JavaScript, served as static files.
-- **Content checked by its own tests.** 215 automated tests. All 56 Exam 02 references pass their own grading. For all 69 project exercises (C files, headers and Makefiles) they prove that the reference solution passes every test, compiles cleanly, follows the Norm and the subject's rules, and does not leak when `malloc` fails, and that every starter fails until the student writes code.
+- **Content checked by its own tests.** 224 automated tests. All 56 Exam 02 references pass their own grading. For all 69 project exercises (C files, headers and Makefiles) they prove that the reference solution passes every test, compiles cleanly, follows the Norm and the subject's rules, and does not leak when `malloc` fails, and that every starter fails until the student writes code.
 - **A small `make` of its own.** Makefiles are read and run against an in-memory file list (variables, pattern rules, `$@ $< $^`, `.PHONY`), which is how relinking and `clean`/`fclean` are checked without a shell.
 - **Responsive under load.** Student code runs in a Web Worker with step, output and allocation limits and a watchdog, so an infinite loop never freezes the page.
 - **Animation without a framework.** Memory changes animate with a measure-then-animate (FLIP) approach on stable keys; pointer arrows interpolate between old and new targets.
@@ -178,7 +178,7 @@ Your code never leaves your computer: it runs in your browser, and files and pro
 
 ### Roadmap
 
-Next: testing a push_swap folder whose files have your own names, and the coach running in the browser with WebGPU. Later: a C Piscine pack, the ft_printf bonus flags, more of the C language, progress export, offline install and translations. Details in the [roadmap](https://adelbytes.github.io/libft-lens/docs.html#roadmap).
+Next: watching your own push_swap folder in the simulator, and the coach running in the browser with WebGPU. Later: a C Piscine pack, the ft_printf bonus flags, more of the C language, progress export, offline install and translations. Details in the [roadmap](https://adelbytes.github.io/libft-lens/docs.html#roadmap).
 
 ### Contributing
 

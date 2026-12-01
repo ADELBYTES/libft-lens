@@ -84,6 +84,7 @@ export function expandVars(str, vars, auto = {}, files = null, depth = 0) {
 
 function lookup(name, vars, auto, files, depth) {
   if (name === "MAKE") return "make";
+  if (name === "CC" && vars.CC == null) return "cc"; // make's default compiler
   const v = vars[name];
   if (v == null) return "";
   if (typeof v === "string") return v;
@@ -152,11 +153,13 @@ export function simulate(mf, goal, files) {
   const explicit = new Map(), patterns = [];
   for (const r of mf.rules) {
     const targets = words(E(r.targets.join(" ")));
-    const rule = { prereqs: words(E(r.prereqs.join(" "))), recipe: r.recipe, line: r.line };
+    // after a |, order-only prerequisites (an objects folder): made first, never a reason to rebuild
+    const [normal, order = ""] = r.prereqs.join(" ").split("|");
+    const rule = { prereqs: words(E(normal)), order: words(E(order)), recipe: r.recipe, line: r.line };
     for (const t of targets) {
       if (t.includes("%")) { patterns.push({ target: t, ...rule }); continue; }
       const prev = explicit.get(t);
-      explicit.set(t, prev ? { prereqs: [...prev.prereqs, ...rule.prereqs], recipe: rule.recipe.length ? rule.recipe : prev.recipe, line: prev.line } : rule);
+      explicit.set(t, prev ? { prereqs: [...prev.prereqs, ...rule.prereqs], order: [...prev.order, ...rule.order], recipe: rule.recipe.length ? rule.recipe : prev.recipe, line: prev.line } : rule);
     }
   }
   const first = mf.rules.map((r) => words(E(r.targets.join(" ")))[0]).find((t) => t && !t.startsWith(".") && !t.includes("%"));
@@ -171,15 +174,19 @@ export function simulate(mf, goal, files) {
         const stem = pat(p.target, target);
         if (stem == null) continue;
         const pre = p.prereqs.map((x) => x.replace("%", stem));
-        if (pre.every((x) => files.has(x) || explicit.has(x))) { rule = { prereqs: [...pre, ...(rule ? rule.prereqs : [])], recipe: p.recipe }; break; }
+        if (pre.every((x) => files.has(x) || explicit.has(x))) { rule = { prereqs: [...pre, ...(rule ? rule.prereqs : [])], order: [...p.order.map((x) => x.replace("%", stem)), ...(rule ? rule.order : [])], recipe: p.recipe }; break; }
       }
+    }
+    // make's built-in rule: x.o from x.c with $(CC) $(CFLAGS) -c
+    if (!rule && /\.o$/.test(target) && (files.has(target.slice(0, -2) + ".c") || explicit.has(target.slice(0, -2) + ".c"))) {
+      rule = { prereqs: [target.slice(0, -2) + ".c"], order: [], recipe: ["$(CC) $(CFLAGS) $(CPPFLAGS) -c -o $@ $<"] };
     }
     if (!rule) {
       if (!files.has(target)) errors.push(`No rule to make target '${target}'${chain.length ? `, needed by '${chain.at(-1)}'` : ""}.`);
       done.add(target);
       return;
     }
-    for (const p of rule.prereqs) build(p, [...chain, target]);
+    for (const p of [...rule.prereqs, ...(rule.order || [])]) build(p, [...chain, target]);
     if (errors.length) return;
     const own = files.get(target);
     // a phony prerequisite is always out of date, so it forces a rebuild (a relink)
@@ -189,11 +196,13 @@ export function simulate(mf, goal, files) {
     const pre = [...new Set(rule.prereqs)];
     const auto = { "@": target, "<": rule.prereqs[0] || "", "^": pre.join(" "), "?": pre.filter((p) => (files.get(p) || 0) > (own || 0)).join(" "), "*": "" };
     for (const line of rule.recipe) {
-      const cmd = E(line, auto).replace(/^[@+-]+/, "").trim();
+      const cmd = E(line, auto).replace(/^[@+-]+/, "").replace(/[ \t]+/g, " ").trim();
       if (!cmd) continue;
       commands.push(cmd);
       const argv = words(cmd);
-      if (argv[0] === "rm") for (const f of argv.slice(1).filter((a) => !a.startsWith("-"))) for (const k of [...files.keys()]) if (globMatch(f, k)) files.delete(k);
+      // rm -r also removes what is inside a folder
+      const deep = argv.some((a) => /^-\w*[rR]/.test(a));
+      if (argv[0] === "rm") for (const f of argv.slice(1).filter((a) => !a.startsWith("-"))) for (const k of [...files.keys()]) if (globMatch(f, k) || (deep && k.startsWith(f.replace(/\/$/, "") + "/"))) files.delete(k);
     }
     if (!phony.has(target) && !rule.recipe.every((l) => /^\s*[@+-]*\s*(rm|echo)\b/.test(E(l, auto)))) files.set(target, clock++);
   };

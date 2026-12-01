@@ -39,6 +39,8 @@ const BUILTIN_MACROS = {
   STDIN_FILENO: "0",
   STDOUT_FILENO: "1",
   STDERR_FILENO: "2",
+  EXIT_SUCCESS: "0",
+  EXIT_FAILURE: "1",
   O_RDONLY: "0",
   O_WRONLY: "1",
   O_RDWR: "2",
@@ -69,6 +71,10 @@ function readEscape(src, i, line, col) {
 
 // `files` maps project header names to their text. Included tokens take the
 // line of the #include, so the student's line numbers never move.
+// A student's whole folder sets files[FOLDER]: headers are then found by file
+// name wherever they live ("../inc/x.h", <x.h>), and each is read once, since
+// all the folder's .c files are read as one.
+export const FOLDER = "*folder*";
 function rawTokens(src, macros, files, depth = 0) {
   const toks = [];
   let i = 0, line = 1, lineStart = 0;
@@ -103,7 +109,10 @@ function rawTokens(src, macros, files, depth = 0) {
       }
       const clean = text.replace(/\/\*.*?\*\/|\/\/.*$/g, "").trim();
       const inc = /^#\s*include\s*"([^"]+)"/.exec(clean);
+      const sys = files && files[FOLDER] && /^#\s*include\s*<([^>]+)>/.exec(clean);
       if (inc && live() && files) toks.push(...include(inc[1], files, macros, depth, line, i, j));
+      else if (sys && live() && files[sys[1].split("/").pop()] != null) toks.push(...include(sys[1], files, macros, depth, line, i, j));
+      else if (sys) directive(clean, conds, live, macros, line);
       else directive(clean, conds, live, macros, line);
       i = j;
       continue;
@@ -118,10 +127,15 @@ function rawTokens(src, macros, files, depth = 0) {
       continue;
     }
     if (/[0-9]/.test(c) || (c === "." && /[0-9]/.test(src[i + 1]))) {
-      let m = /^(0[xX][0-9a-fA-F]+|[0-9]+)([uUlL]*)/.exec(src.slice(i));
-      if (!m || /^[0-9]*\.[0-9]/.test(src.slice(i)) || /[eE]/.test(src[i + (m ? m[0].length : 0)] || "")) {
-        throw new CSyntaxError("floating-point numbers are not supported", line, startCol);
+      const fm = /^((?:[0-9]+\.[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[0-9]+[eE][+-]?[0-9]+)([fFlL]?)/.exec(src.slice(i));
+      if (fm) {
+        i += fm[0].length;
+        if (/\w/.test(src[i] || "")) throw new CSyntaxError(`bad number ${src.slice(start, i + 1)}`, line, startCol);
+        toks.push({ t: "num", v: Number(fm[1]), float: true, suffix: fm[2].toLowerCase(), line, col: startCol, pos: start, end: i });
+        continue;
       }
+      let m = /^(0[xX][0-9a-fA-F]+|[0-9]+)([uUlL]*)/.exec(src.slice(i));
+      if (!m) throw new CSyntaxError("bad number", line, startCol);
       i += m[0].length;
       if (/\w/.test(src[i] || "")) throw new CSyntaxError(`bad number ${src.slice(start, i + 1)}`, line, startCol);
       let digits = m[1];
@@ -172,7 +186,12 @@ function rawTokens(src, macros, files, depth = 0) {
 }
 
 function include(name, files, macros, depth, line, pos, end) {
-  if (!(name in files)) throw new CSyntaxError(`${name}: file not found`, line, 1);
+  if (files[FOLDER] && !(name in files)) name = name.split("/").pop();
+  if (!(name in files) || name === FOLDER) throw new CSyntaxError(`${name}: file not found`, line, 1);
+  if (files[FOLDER]) {
+    if ("#once " + name in macros) return [];
+    macros["#once " + name] = "";
+  }
   if (depth >= 8) throw new CSyntaxError(`#include nested too deeply (${name})`, line, 1);
   let toks;
   try { toks = rawTokens(files[name], macros, files, depth + 1); }
@@ -212,13 +231,17 @@ function directive(text, conds, live, macros, line) {
     case "endif": need(); conds.pop(); break;
     case "define": {
       if (!live()) break;
-      const m = /^([A-Za-z_]\w*)(?!\()\s*(.*)$/.exec(arg);
+      const withArgs = /^([A-Za-z_]\w*)\(/.exec(arg);
+      // remembered under a key no identifier can have, to name it if it is used
+      if (withArgs) { macros["() " + withArgs[1]] = ""; break; }
+      const m = /^([A-Za-z_]\w*)\s*(.*)$/.exec(arg);
       if (m) macros[m[1]] = m[2].trim();
       break;
     }
     case "undef": if (live()) delete macros[arg.split(/\s/)[0]]; break;
     case "error": if (live()) throw new CSyntaxError(`#error ${arg}`, line, 1); break;
-    default: break; // #include <...>, #pragma: nothing to do here
+    case "include": if (live() && /^<\s*stdbool\.h\s*>/.test(arg)) { macros.true = "1"; macros.false = "0"; } break;
+    default: break; // #pragma: nothing to do here
   }
 }
 
@@ -269,6 +292,7 @@ export function tokenize(src, defines = {}, files = undefined) {
   };
   const out = [];
   for (const t of toks) {
+    if (t.t === "id" && "() " + t.v in macros) throw new CSyntaxError(`${t.v}: macros with arguments are not supported here (the Norm forbids them): write a function`, t.line, t.col);
     if (t.t === "id" && t.v in macros) {
       for (const m of expand(t.v, new Set([t.v]))) out.push({ ...m, line: t.line, col: t.col, pos: t.pos, end: t.end, macro: t.v });
     } else out.push(t);

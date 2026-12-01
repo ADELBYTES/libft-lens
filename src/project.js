@@ -49,7 +49,7 @@ export function jobFor(test, code, library, files) {
 // printed before it; a file that did not compile is left as it is.
 export function finishResult(test, r) {
   if (!test.judge || !r || r.out === undefined) return r;
-  const v = test.judge(r);
+  const { ok: _ok, msgs: _msgs, ...extra } = test.judge(r), v = { ok: _ok, msgs: _msgs };
   const broken = [
     ...(r.error ? [r.error] : []),
     ...(r.leaked ? r.msgs.filter((m) => /^Leaked/.test(m)) : []),
@@ -57,7 +57,7 @@ export function finishResult(test, r) {
   ];
   const ok = v.ok && !broken.length;
   const msgs = ok ? [] : [...broken, ...v.msgs];
-  return { ...r, ok, msgs, failed: msgs, checks: undefined };
+  return { ...r, ...extra, ok, msgs, failed: msgs, checks: undefined };
 }
 
 // The whole push_swap program, as the simulator runs it: each file is the

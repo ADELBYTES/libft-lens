@@ -15,6 +15,8 @@ export const T = {
   ulong: int("unsigned long", 8, false),
   llong: int("long long", 8, true),
   ullong: int("unsigned long long", 8, false),
+  float: { k: "float", name: "float", size: 4 },
+  double: { k: "float", name: "double", size: 8 },
 };
 
 export const ptr = (to) => ({ k: "ptr", to, size: 8 });
@@ -72,13 +74,13 @@ export function layoutStruct(st, fields) {
 
 export const isInt = (t) => t.k === "int";
 export const isPtr = (t) => t.k === "ptr";
-export const isScalar = (t) => t.k === "int" || t.k === "ptr";
+export const isScalar = (t) => t.k === "int" || t.k === "ptr" || t.k === "float";
 export const isCharLike = (t) => t.k === "int" && t.size === 1;
 
 export function typeName(t, inner = "") {
   if (t.va) return "va_list" + (inner ? " " + inner : "");
   switch (t.k) {
-    case "void": case "int": return (t.alias || t.name) + (inner ? " " + inner : "");
+    case "void": case "int": case "float": return (t.alias || t.name) + (inner ? " " + inner : "");
     case "struct": return (t.alias || `struct ${t.tag || "(anon)"}`) + (inner ? " " + inner : "");
     case "ptr": {
       const needParens = t.to.k === "arr" || t.to.k === "fn";
@@ -96,6 +98,7 @@ export function sameType(a, b) {
   if (a.k !== b.k) return false;
   switch (a.k) {
     case "void": return true;
+    case "float": return a.size === b.size;
     case "int": return a.size === b.size && a.signed === b.signed && (a.name === "char") === (b.name === "char");
     case "ptr": return sameType(a.to, b.to);
     case "arr": return a.n === b.n && sameType(a.of, b.of);
@@ -112,6 +115,7 @@ export function promote(t) {
 }
 
 export function commonType(a, b) {
+  if (a.k === "float" || b.k === "float") return (a.k === "float" && a.size === 8) || (b.k === "float" && b.size === 8) ? T.double : T.float;
   a = promote(a); b = promote(b);
   if (a.size !== b.size) return a.size > b.size ? a : b;
   if (!a.signed) return a;

@@ -15,6 +15,8 @@ import { planImport, wanted, MAX_FILE } from "./importer.js";
 import { marks, fileVerdict } from "./tester.js";
 import { shellWords } from "./exam02.js";
 import { assemble, compile, labelsOf, testLine } from "./program.js";
+import { folderJob, folderChecks, relocate } from "./folder.js";
+import { grade } from "./pushswap-core.js";
 import { summarize } from "./worker.js";
 import { SAMPLES } from "./samples.js";
 
@@ -1519,6 +1521,7 @@ $("importIn").addEventListener("change", async (e) => {
 function showImportPlan(plan) {
   const d = dlg();
   S.importPlan = plan;
+  if (plan.whole) { showFolderPlan(plan); return; }
   if (plan.error) {
     d.innerHTML = `<h2>Load a project folder</h2><p class="bad">${esc(plan.error)}</p><div class="dlg-acts"><button class="btn" data-dlg="close">Close</button></div>`;
     d.showModal();
@@ -1533,6 +1536,95 @@ function showImportPlan(plan) {
     ${plan.ignored.length ? `<details><summary>${plan.ignored.length} file${plan.ignored.length === 1 ? "" : "s"} left out</summary><ul class="dlg-list">${plan.ignored.map((x) => `<li><code>${esc(x.path)}</code> <span class="muted">${esc(x.why)}</span></li>`).join("")}</ul></details>` : ""}
     <div class="dlg-acts"><button class="btn" data-dlg="import">Import and run the tester</button><button class="btn ghost" data-dlg="close">Cancel</button></div>`;
   d.showModal();
+}
+
+// push_swap: the whole program, whatever its files are called
+function showFolderPlan(plan) {
+  const d = dlg(), w = plan.whole;
+  const why = (f) => (/bonus|checker/i.test(f.rel) ? "the bonus, or another program with its own main" : "not used by the program");
+  d.innerHTML = `<h2>Test your push_swap</h2>
+    ${w.error ? `<p class="bad">${esc(w.error)}</p>` : `<p>Your program is <code>${esc(w.main.rel)}</code> and the ${w.linked.length - 1} file${w.linked.length === 2 ? "" : "s"} it uses, found the way the linker finds them. It runs here, in your browser, on the tests of the <b>main.c</b> exercise, and each file is checked for what cc, the subject and the Norm would refuse. Nothing you saved here changes.</p>
+    <details><summary>Files in the program</summary><ul class="dlg-list">${w.linked.map((f) => `<li><code>${esc(f.rel)}</code></li>`).join("")}</ul></details>
+    ${w.left.length ? `<details><summary>${w.left.length} .c file${w.left.length === 1 ? "" : "s"} left out</summary><ul class="dlg-list">${w.left.map((f) => `<li><code>${esc(f.rel)}</code> <span class="muted">${why(f)}</span></li>`).join("")}</ul></details>` : ""}`}
+    <div class="dlg-acts">${w.error ? "" : '<button class="btn" data-dlg="whole">Test the whole program</button>'}${plan.matches.some((x) => x.file.endsWith(".c")) ? `<button class="btn ghost" data-dlg="import" title="Puts the files whose names match push_swap's exercises into those exercises (you can undo it)">Import the ${plan.matches.length} file${plan.matches.length === 1 ? "" : "s"} named like the exercises</button>` : ""}<button class="btn ghost" data-dlg="close">Cancel</button></div>`;
+  d.showModal();
+}
+
+const markBtn = (id, x) => `<button class="t-mark ${x.ok ? "ok" : "ko"}${x.bonus ? " bonus" : ""}" data-tmark="${esc(id)}:${x.n}" title="${esc(x.msg)}">${x.named ? "" : x.n + "."}${x.label}</button>`;
+const shortArgs = (argv) => (argv.length > 8 ? [...argv.slice(0, 6), `… (${argv.length} numbers)`] : argv).map((a) => (a === "" || /\s/.test(a) ? `"${a}"` : a)).join(" ");
+
+// Runs push_swap's program tests on the student's own program, one at a time,
+// then the Makefile and each file's checks, in the tester's OK/KO marks.
+async function runFolder(link) {
+  const d = dlg(), run = (S.testerRun = (S.testerRun || 0) + 1);
+  S.testerMarks = {};
+  S.lastFolder = link;
+  d.innerHTML = `<div class="tester">
+    <div class="tester-h"><b>push_swap: your whole program</b><span>run here in your browser</span><button class="btn ghost" data-dlg="stop" id="testerStop">Stop</button></div>
+    <div class="tester-out" id="testerOut" aria-live="polite"></div>
+    <p class="muted small">Click a mark for its message. NORM is this app's partial Norm check, shown but not counted: confirm with norminette, cc -Wall -Wextra -Werror and the real checker.</p>
+    <div class="dlg-acts" id="testerActs"><button class="btn ghost" data-dlg="close">Close</button></div></div>`;
+  if (!d.open) d.showModal();
+  const out = $("testerOut");
+  const line = (label) => {
+    const el = document.createElement("div");
+    el.className = "t-line";
+    el.innerHTML = `<span class="t-name">${esc(label)}</span><span class="t-marks"><span class="t-wait">running…</span></span>`;
+    out.appendChild(el);
+    out.scrollTop = out.scrollHeight;
+    return el;
+  };
+  const show = (el, id, m, busy = false) => {
+    S.testerMarks[id] = m;
+    el.querySelector(".t-marks").innerHTML = m.map((x) => markBtn(id, x)).join("") + (busy ? '<span class="t-wait">running…</span>' : "");
+    if (busy) return null;
+    const ok = m.every((x) => x.ok || x.bonus);
+    el.classList.add(ok ? "ok" : "ko");
+    return ok;
+  };
+  const checks = folderChecks(link);
+  let ok = 0, ko = 0;
+  const tally = (v) => (v ? ok++ : ko++);
+  // the program, on the main.c exercise's tests
+  const prog = line("./push_swap"), m = [], counts = [];
+  if (checks.compile || link.missing.length) {
+    const msg = checks.compile ? `It does not compile here: ${checks.compile}` : link.missing.map((x) => `${x.name}() is called on line ${x.line} of ${x.where}, but no .c file in the folder defines it.`).join(" ");
+    m.push({ n: 1, label: "CC.KO", named: true, ok: false, msg, noOpen: true });
+  } else {
+    for (const t of testsOf("ps:main")) {
+      if (S.testerRun !== run) return;
+      const raw = await runJobsInWorker([folderJob(link, t)], 90000);
+      if (S.testerRun !== run) return;
+      const r = raw && raw[0] ? finishResult(t, raw[0]) : null;
+      const label = !r ? "TIMEOUT" : r.ok ? "OK" : r.error ? (/^Stopped after/.test(r.error) ? "TIMEOUT" : "CRASH") : r.leaked ? "LEAKS.KO" : "KO";
+      const why = !r ? ": it ran for too long here." : r.ok ? (r.ops != null ? `: ${r.ops} operations.` : ".") : `: ${r.msgs.map((x) => relocate(link, x)).join(" ")}`;
+      if (r && r.ok && r.ops != null && /random/.test(t.name)) counts.push(`${t.argv.length} random numbers: ${r.ops.toLocaleString("en")} operations (${grade(t.argv.length, r.ops)})`);
+      m.push({ n: m.length + 1, label, ok: !!(r && r.ok), msg: `${t.name}. $ ./push_swap ${shortArgs(t.argv)}${why}`, noOpen: true });
+      show(prog, "folder:program", m, true);
+    }
+  }
+  tally(show(prog, "folder:program", m));
+  // the Makefile, with the student's own layout
+  const make = checks.make.map((x, k) => ({ n: k + 1, label: x.ok ? "OK" : "KO", ok: x.ok, msg: x.ok ? `${x.name}.` : `${x.name}: ${x.msgs.join(" ")}`, noOpen: true }));
+  tally(show(line(link.makefile ? link.makefile.path.slice(link.root.length) : "Makefile"), "folder:Makefile", make));
+  // each file of the program
+  const said = (list, none) => (list.length ? list.slice(0, 6).map((x) => `Line ${x.line}: ${x.msg}`).join(" ") + (list.length > 6 ? ` And ${list.length - 6} more.` : "") : none);
+  for (const f of checks.files) {
+    tally(show(line(f.path), "folder:" + f.path, [
+      { label: f.cc.length ? "CC.KO" : "CC.OK", ok: !f.cc.length, msg: said(f.cc, "Nothing that cc -Wall -Wextra -Werror refuses, as far as these checks see.") },
+      { label: f.rules.length ? "RULES.KO" : "RULES.OK", ok: !f.rules.length, msg: said(f.rules, "No global variables, and only the allowed functions.") },
+      { label: f.norm.length ? "NORM.KO" : "NORM.OK", ok: !f.norm.length, bonus: true, msg: said(f.norm, "The partial Norm check passes.") },
+    ].map((x, k) => ({ ...x, n: k + 1, named: true, noOpen: true }))));
+  }
+  if (S.testerRun !== run) return;
+  S.testerRun++;
+  $("testerStop").remove();
+  const sum = document.createElement("div");
+  sum.className = "t-sum " + (ko ? "ko" : "ok");
+  sum.textContent = `${ok} of ${ok + ko} lines OK.${counts.length ? " " + counts.join(" · ") + "." : ""}`;
+  out.appendChild(sum);
+  out.scrollTop = out.scrollHeight;
+  $("testerActs").insertAdjacentHTML("afterbegin", '<button class="btn" data-dlg="folderAgain">Run again</button>');
 }
 
 function doImport() {
@@ -1593,7 +1685,7 @@ async function runTester(pack, codeOf, { undo = false } = {}) {
     const verdict = fileVerdict(tests, m);
     if (verdict === "OK") ok++; else ko++;
     line.classList.add(verdict === "OK" ? "ok" : "ko");
-    line.querySelector(".t-marks").innerHTML = m.map((x) => `<button class="t-mark ${x.ok ? "ok" : "ko"}${x.bonus ? " bonus" : ""}" data-tmark="${esc(id)}:${x.n}" title="${esc(x.msg)}">${x.n}.${x.label}</button>`).join("");
+    line.querySelector(".t-marks").innerHTML = m.map((x) => markBtn(id, x)).join("");
   }
   if (S.testerRun !== run) return;
   S.testerRun++;
@@ -1628,6 +1720,8 @@ $("importDlg").addEventListener("click", (e) => {
     else if (what === "undo") undoImport();
     else if (what === "stop") { S.testerRun++; b.remove(); }
     else if (what === "again") runTester(b.dataset.pack, savedCode);
+    else if (what === "whole") runFolder(S.importPlan.whole);
+    else if (what === "folderAgain") runFolder(S.lastFolder);
     return;
   }
   const mk = e.target.closest("[data-tmark]");
@@ -1636,7 +1730,7 @@ $("importDlg").addEventListener("click", (e) => {
     const x = (S.testerMarks[id] || []).find((y) => y.n === +n);
     const line = mk.closest(".t-line");
     line.querySelector(".t-detail")?.remove();
-    if (x) line.insertAdjacentHTML("beforeend", `<div class="t-detail ${x.ok ? "ok" : "ko"}"><b>${x.n}.${esc(x.label)}</b> ${esc(x.msg || "")} <button class="link" data-topen="${esc(id)}" data-ttest="${x.test}">Open this test</button></div>`);
+    if (x) line.insertAdjacentHTML("beforeend", `<div class="t-detail ${x.ok ? "ok" : "ko"}"><b>${x.named ? "" : x.n + "."}${esc(x.label)}</b> ${esc(x.msg || "")}${x.noOpen ? "" : ` <button class="link" data-topen="${esc(id)}" data-ttest="${x.test}">Open this test</button>`}</div>`);
     return;
   }
   const o = e.target.closest("[data-topen]");

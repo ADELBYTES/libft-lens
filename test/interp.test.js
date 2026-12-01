@@ -58,7 +58,31 @@ test("catches the classic memory bugs", () => {
 
 test("syntax errors carry a line number", () => {
   assert.throws(() => parse("int main(void)\n{\n\tint i\n\treturn 0;\n}"), (e) => e instanceof CSyntaxError && e.line === 4);
-  assert.throws(() => parse("int main(void) { float x; }"), /float/);
+  assert.throws(() => parse("int main(void) { switch (1) {} }"), /switch/);
+  assert.throws(() => parse("#define SQ(x) ((x) * (x))\nint main(void) { return SQ(2); }"), /macros with arguments/);
+});
+
+test("float and double follow C: arithmetic, comparisons, casts, sizes", () => {
+  assert.equal(out(`float f = (float)1 / 4; double d = 7 / 2; printf("%.2f %.1f %d", f, d, (int)(f * 10));`), "0.25 3.0 2");
+  assert.equal(out(`double d = 0.2; float f = 0.2f; printf("%d %d %d", d >= 0.2, f == 0.2, (double)1 / 5 < 0.5);`), "1 0 1");
+  assert.equal(out(`printf("%zu %zu %zu", sizeof(float), sizeof(double), sizeof 1.5);`), "4 8 8");
+  assert.equal(out(`float t = 16777216.0f; t += 1; printf("%.0f %.0f", t, 1e3 + .5 * 2);`), "16777216 1001");
+  assert.equal(out(`double x = -2.5; double y = -x; y++; printf("%.1f %d %d", y, (int)x, !0.0);`), "3.5 -2 1");
+  const r = exec(`typedef struct s_ps { float disorder; double ratio; } t_ps;
+    static float half(int a) { return a / 2.0f; }
+    int main(void) { t_ps p; p.disorder = half(5); p.ratio = p.disorder * 2; printf("%.2f %.2f %f", p.disorder, p.ratio, 0.5); return 0; }`);
+  assert.equal(r.stdout, "2.50 5.00 0.500000");
+  assert.equal(exec(`int main(void) { double d; return d > 1; }`).error.kind, "uninit");
+});
+
+test("enum, stdbool and EXIT_SUCCESS", () => {
+  const r = exec(`#include <stdbool.h>
+    #include <stdlib.h>
+    typedef enum e_mode { SIMPLE, MEDIUM = 5, COMPLEX, } t_mode;
+    enum e_flag { BENCH = 1 << 2 };
+    int main(void) { t_mode m = COMPLEX; enum e_flag f = BENCH; bool on = 7; bool off = false;
+      printf("%d %d %d %d %d %zu", m, f, on, off == false, true, sizeof(t_mode)); return (EXIT_SUCCESS); }`);
+  assert.equal(r.stdout, "6 4 1 1 1 4");
 });
 
 test("samples run as documented", () => {

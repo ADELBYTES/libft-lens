@@ -180,6 +180,7 @@
       <h2>Run the tester, or load your project</h2>
       <p><b>Run the tester</b>, beside the search box, runs every test of the current project on the code you saved here, file by file, the way community testers do: one line per file, every check numbered and marked <code>OK</code> or <code>KO</code>. <code>MOK</code>/<code>MKO</code> say whether <code>malloc</code> was asked for exactly the right size; <code>LEAKS.KO</code>, <code>CRASH</code> and <code>TIMEOUT</code> say what went wrong; <code>RULES.KO</code> means the tests pass but <code>cc -Wall -Wextra -Werror</code> or the subject would refuse the file. Click a mark for its message, and the file name to open it.</p>
       <p><b>Load a project folder</b>, beside the search box, takes the folder of your libft, ft_printf, get_next_line or push_swap, tells which project it is from its header, and matches your files to the exercises by name (<code>ft_split.c</code>, <code>libft.h</code>, <code>Makefile</code>…). Files that are not exercises here, such as a <code>main.c</code>, are listed and left out. Before anything changes, you see which saved code would be replaced. After importing, the tester runs on the imported files. <b>Undo the import</b> puts your previous code back. Your files are read by the browser and never leave your computer.</p>
+      <p><b>A push_swap folder</b> (known by its Makefile's <code>NAME = push_swap</code>, or by <code>push_swap.h</code>) is tested whole, whatever its files are called. The program is your file with <code>main</code> plus every file it uses, found the way the linker finds them, so a bonus <code>checker</code> or a test file stays out, and your headers are found wherever they are. <b>Test the whole program</b> runs it on the tests of the <code>main.c</code> exercise and gives the operation counts for 100 and 500 numbers. Your Makefile gets the evaluation's checks with your own layout (an <code>obj/</code> folder, a libft built by its own Makefile), and each file is checked for what <code>cc -Wall -Wextra -Werror</code> would refuse, global variables, functions other than <code>read</code>, <code>write</code>, <code>malloc</code>, <code>free</code> and <code>exit</code>, and the partial Norm. Nothing you saved for the exercises changes.</p>
     </section>
 
     <section id="pushswap">
@@ -276,6 +277,7 @@
             <li>Coach: a chat with a model on your own computer (Ollama or any OpenAI-compatible server) that explains and asks, never writes code</li>
             <li>Tester-style checks (exact malloc sizes and more) and loading a whole project folder</li>
             <li>push_swap (v1.2) as a guided project, file by file, with whole-program tests, a simulator that runs your own push_swap, and a reference in C</li>
+            <li>Your own push_swap folder tested whole, whatever its files are called; <code>float</code>, <code>double</code>, <code>enum</code> and <code>bool</code> in the interpreter</li>
             <li>Exam 02 tips with the reference files</li>
             <li>Variadic functions, files and <code>read()</code>, static memory and <code>BUFFER_SIZE</code> in the visualiser</li>
             <li>Live runs, step-through memory and flow views, step animations</li>
@@ -286,7 +288,7 @@
         <div class="lane">
           <h3><span class="tag next">Next</span> More projects</h3>
           <ul>
-            <li><b>Your push_swap folder, any file names</b>: load it whole, run the program tests on it and watch it in the simulator, with your strategies' complexity measured.</li>
+            <li><b>Watch your own push_swap folder</b> in the simulator, operation by operation.</li>
             <li><b>Coach in the browser</b>: a small model running fully in the page with WebGPU, for the website too.</li>
           </ul>
         </div>

@@ -24,6 +24,7 @@ export function parse(src, { file = "main", prelude = "", defines = {}, files } 
   let i = 0;
   const typedefs = new Map(Object.entries(BUILTIN_TYPEDEFS));
   const structs = new Map();
+  const enums = new Map(); // constant name → value
   // ids restart for every parse so the same source gets the same ids in the page and in the worker
   let idCounter = 1;
   const newId = () => idCounter++;
@@ -51,7 +52,7 @@ export function parse(src, { file = "main", prelude = "", defines = {}, files } 
   /* ---------------- declarations ---------------- */
 
   function parseSpecs() {
-    let storage = null, base = null, signed = null, nShort = 0, nLong = 0, nChar = 0, nInt = 0, nVoid = 0, any = false, isConst = false;
+    let storage = null, base = null, signed = null, nShort = 0, nLong = 0, nChar = 0, nInt = 0, nVoid = 0, nFloat = 0, nDouble = 0, any = false, isConst = false;
     const start = peek();
     for (;;) {
       const t = peek();
@@ -64,9 +65,10 @@ export function parse(src, { file = "main", prelude = "", defines = {}, files } 
         if (t.v === "char") { nChar++; next(); any = true; continue; }
         if (t.v === "int") { nInt++; next(); any = true; continue; }
         if (t.v === "void") { nVoid++; next(); any = true; continue; }
-        if (t.v === "float" || t.v === "double") err("float and double are not supported: libft only needs integers");
+        if (t.v === "float") { nFloat++; next(); any = true; continue; }
+        if (t.v === "double") { nDouble++; next(); any = true; continue; }
         if (t.v === "union") err("unions are not supported yet");
-        if (t.v === "enum") err("enums are not supported yet");
+        if (t.v === "enum") { base = parseEnum(); any = true; continue; }
         if (t.v === "struct") { base = parseStruct(); any = true; continue; }
         break;
       }
@@ -79,6 +81,8 @@ export function parse(src, { file = "main", prelude = "", defines = {}, files } 
     let type;
     if (base) type = base;
     else if (nVoid) type = T.void;
+    else if (nDouble) type = T.double;
+    else if (nFloat) type = T.float;
     else if (nChar) type = signed === null ? T.char : signed ? T.schar : T.uchar;
     else if (nShort) type = signed === false ? T.ushort : T.short;
     else if (nLong >= 2) type = signed === false ? T.ullong : T.llong;
@@ -86,6 +90,26 @@ export function parse(src, { file = "main", prelude = "", defines = {}, files } 
     else if (nInt || signed !== null) type = signed === false ? T.uint : T.int;
     else err("missing type name", start);
     return { type, storage, isConst, line: start.line };
+  }
+
+  // an enum is an int; its constants become numbers where they are used
+  function parseEnum() {
+    next(); // enum
+    const tag = peek().t === "id" ? next().v : null;
+    if (accept("{")) {
+      let value = 0n;
+      while (!at("}")) {
+        const n = peek();
+        if (n.t !== "id") err("expected a name in the enum");
+        next();
+        if (accept("=")) value = constEval(parseCond());
+        enums.set(n.v, value);
+        value += 1n;
+        if (!accept(",")) break;
+      }
+      expect("}", "after the enum values");
+    }
+    return { ...T.int, alias: tag ? `enum ${tag}` : "int" };
   }
 
   function parseStruct() {
@@ -422,6 +446,7 @@ export function parse(src, { file = "main", prelude = "", defines = {}, files } 
       expect(")", `to close ${t.v}`);
       return node;
     }
+    if (t.t === "id" && enums.has(t.v)) { next(); return mk("num", t, { v: enums.get(t.v), type: T.int, enumName: t.v }); }
     if (t.t === "id") { next(); return mk("id", t, { name: t.v }); }
     if (t.t === "num") { next(); return mk("num", t, { v: t.v, type: literalType(t) }); }
     if (t.t === "char") { next(); return mk("num", t, { v: t.v, type: T.int, isChar: true }); }
@@ -437,6 +462,7 @@ export function parse(src, { file = "main", prelude = "", defines = {}, files } 
 
   function literalType(t) {
     const v = t.v, s = t.suffix;
+    if (t.float) return s === "f" ? T.float : T.double;
     const u = s.includes("u"), l = s.includes("l");
     if (!l && !u && v <= 0x7fffffffn) return T.int;
     if (!l && u && v <= 0xffffffffn) return T.uint;
@@ -447,7 +473,7 @@ export function parse(src, { file = "main", prelude = "", defines = {}, files } 
 
   function constEval(e) {
     switch (e.k) {
-      case "num": return e.v;
+      case "num": if (typeof e.v === "bigint") return e.v; break;
       case "sizeof_t": return BigInt(sizeOf(e.type));
       case "cast": return constEval(e.e);
       case "un": {

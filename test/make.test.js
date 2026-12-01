@@ -89,3 +89,17 @@ test("a target with no rule is reported", () => {
   const r = simulate(parseMakefile("all: nothere.o\n"), "all", new Map());
   assert.match(r.errors[0], /No rule to make target 'nothere.o'/);
 });
+
+test("make's built-in rule turns x.c into x.o; order-only folders and rm -r work", () => {
+  const files = new Map(["src/a.c", "src/b.c"].map((f) => [f, 1]));
+  const mf = parseMakefile("NAME = prog\nOBJS = src/a.o src/b.o\nall: $(NAME)\n$(NAME): $(OBJS)\n\t$(CC) $(OBJS) -o $(NAME)\nclean:\n\trm -f $(OBJS)\n");
+  const r = simulate(mf, "all", files);
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.commands, ["cc -c -o src/a.o src/a.c", "cc -c -o src/b.o src/b.c", "cc src/a.o src/b.o -o prog"]);
+  const dirs = parseMakefile("all: obj/a.o\nobj/%.o: %.c | obj\n\tcc -c $< -o $@\nobj:\n\tmkdir -p obj\nclean:\n\trm -rf obj\n");
+  const f2 = new Map([["a.c", 1]]);
+  assert.deepEqual(simulate(dirs, "all", f2).commands, ["mkdir -p obj", "cc -c a.c -o obj/a.o"]);
+  assert.deepEqual(simulate(dirs, "all", f2).commands, [], "the folder never forces a rebuild");
+  simulate(dirs, "clean", f2);
+  assert.deepEqual([...f2.keys()], ["a.c"]);
+});

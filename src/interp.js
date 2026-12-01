@@ -33,13 +33,17 @@ export const hex = (n) => "0x" + n.toString(16);
 
 const CMP = new Set(["<", ">", "<=", ">=", "==", "!="]);
 const wrap = (v, t) => (t.signed ? BigInt.asIntN(t.size * 8, v) : BigInt.asUintN(t.size * 8, v));
+const isNum = (t) => t.k === "int" || t.k === "float";
+// a float or double value, held as a JavaScript number
+const real = (v, t) => (t.size === 4 ? Math.fround(v) : v);
+const realText = (v, t) => String(Number(v.toPrecision(t.size === 4 ? 7 : 15)));
 
 /* ---------------- expression printer (labels for memory events) ---------------- */
 
 export function exprStr(e) {
   switch (e.k) {
     case "id": return e.name;
-    case "num": return e.isChar ? charLit(Number(e.v)) : String(e.v);
+    case "num": return e.isChar ? charLit(Number(e.v)) : e.enumName || String(e.v);
     case "str": return JSON.stringify(new TextDecoder().decode(new Uint8Array(e.v)));
     case "idx": return `${exprStr(e.a)}[${exprStr(e.i)}]`;
     case "mem": return `${exprStr(e.e)}${e.arrow ? "->" : "."}${e.name}`;
@@ -185,6 +189,15 @@ class Memory {
     for (let k = 0; k < size; k++) { this.bytes[addr + k] = Number(v & 255n); this.init[addr + k] = 1; v >>= 8n; }
   }
   isInit(addr, size) { for (let k = 0; k < size; k++) if (!this.init[addr + k]) return false; return true; }
+  rawReal(addr, size) {
+    const d = new DataView(this.bytes.buffer, this.bytes.byteOffset);
+    return size === 4 ? d.getFloat32(addr, true) : d.getFloat64(addr, true);
+  }
+  rawWriteReal(addr, size, v) {
+    const d = new DataView(this.bytes.buffer, this.bytes.byteOffset);
+    if (size === 4) d.setFloat32(addr, v, true); else d.setFloat64(addr, v, true);
+    this.init.fill(1, addr, addr + size);
+  }
 
   load(addr, t, label) {
     const size = t.k === "struct" ? sizeOf(t) : t.size;
@@ -193,6 +206,7 @@ class Memory {
     if (t.k === "int") v = { t, v: this.rawInt(addr, size, t.signed), uninit: !this.isInit(addr, size) };
     else if (t.k === "ptr") v = { t, v: Number(this.rawInt(addr, 8, false)), uninit: !this.isInit(addr, 8) };
     else if (t.k === "struct") v = { t, v: this.bytes.slice(addr, addr + size) };
+    else if (t.k === "float") v = { t, v: this.rawReal(addr, size), uninit: !this.isInit(addr, size) };
     if (v) { this.rec({ k: "r", addr, size, block: b.id, label, text: v.uninit ? "garbage" : fmtVal(v) }); return v; }
     throw new CRuntimeError(`cannot read a value of type ${typeName(t)}`, "type");
   }
@@ -201,6 +215,7 @@ class Memory {
     const size = t.k === "struct" ? sizeOf(t) : t.size;
     const b = this.check(addr, size, true, label);
     if (t.k === "int") this.rawWriteInt(addr, size, val.v);
+    else if (t.k === "float") this.rawWriteReal(addr, size, val.v);
     else if (t.k === "ptr") this.rawWriteInt(addr, 8, BigInt(val.v));
     else if (t.k === "struct") { this.bytes.set(val.v, addr); this.init.fill(1, addr, addr + size); }
     else throw new CRuntimeError(`cannot store a value of type ${typeName(t)}`, "type");
@@ -211,6 +226,7 @@ class Memory {
 function fmtVal(v) {
   if (v.t.k === "ptr") return v.v === 0 ? "NULL" : hex(v.v);
   if (v.t.k === "int") return isCharLike(v.t) ? charLit(Number(BigInt.asUintN(8, v.v))) : String(v.v);
+  if (v.t.k === "float") return realText(v.v, v.t);
   return "{...}";
 }
 
@@ -666,7 +682,7 @@ class Interp {
     if (variadic ? args.length < f.params.length : args.length !== f.params.length) throw new CRuntimeError(`${f.name}() takes ${variadic ? "at least " : ""}${f.params.length} argument${f.params.length === 1 ? "" : "s"} but was called with ${args.length}.`, "call");
     const fr = { id: this.frameId++, name: f.name, fn: f, scopes: [new Map()], vars: [], declCache: new Map(), sp: this.mem.sp, callLine: this.line, callFile: this.file };
     // arguments matching ... get the default promotions: char and short travel as int
-    if (variadic) fr.varargs = args.slice(f.params.length).map((v) => (v.t.k === "int" && v.t.size < 4 ? this.convert(v, T.int) : v));
+    if (variadic) fr.varargs = args.slice(f.params.length).map((v) => (v.t.k === "int" && v.t.size < 4 ? this.convert(v, T.int) : v.t.k === "float" ? this.convert(v, T.double) : v));
     this.frames.push(fr);
     const savedLine = this.line, savedFile = this.file;
     f.params.forEach((p, k) => {
@@ -684,7 +700,7 @@ class Interp {
     if (r && r.ret) ret = rt.k === "void" ? { t: T.void } : this.convert(r.val, rt, `the value returned by ${f.name}()`);
     else if (rt.k !== "void") {
       if (f.name === "main") ret = intv(0);
-      else { this.warn(`${f.name}() reached its closing } without a return. The caller gets a garbage value.`); ret = { t: rt, v: rt.k === "ptr" ? 0xdeadbeef : wrap(0xbebebeben, rt), garbage: true }; }
+      else { this.warn(`${f.name}() reached its closing } without a return. The caller gets a garbage value.`); ret = { t: rt, v: rt.k === "ptr" ? 0xdeadbeef : rt.k === "float" ? NaN : wrap(0xbebebeben, rt), garbage: true }; }
     } else ret = { t: T.void };
     if (ret.uninit) this.warn(`${f.name}() returns a variable that was never given a value. The caller gets garbage.`);
     for (const st of this.vaLists.values()) if (st.frame === fr.id && !st.ended) { st.ended = true; this.warn(`${f.name}() returns without va_end for a va_list it started. Every va_start needs a va_end.`); }
@@ -743,7 +759,7 @@ class Interp {
       if (c !== 37) { out.push(c); continue; }
       let spec = "";
       k++;
-      while (k < fmt.length && !/[diuxXcspo%]/.test(String.fromCharCode(fmt[k]))) spec += String.fromCharCode(fmt[k++]);
+      while (k < fmt.length && !/[diuxXcspof%]/.test(String.fromCharCode(fmt[k]))) spec += String.fromCharCode(fmt[k++]);
       const conv = String.fromCharCode(fmt[k]);
       if (conv === "%") { out.push(37); continue; }
       const mm = /^([-0+ #]*)(\d*)(?:\.(\d+))?(hh|h|ll|l|z)?$/.exec(spec) || ["", "", "", undefined, undefined];
@@ -752,8 +768,10 @@ class Interp {
       if (!a) throw new CRuntimeError(`printf() format has more % conversions than arguments.`, "call");
       let s;
       const bits = len === "l" || len === "ll" || len === "z" ? 64 : len === "h" ? 16 : len === "hh" ? 8 : 32;
-      const iv = a.t.k === "ptr" ? BigInt(a.v) : a.v;
-      if (conv === "d" || conv === "i") s = BigInt.asIntN(bits, iv).toString();
+      const iv = a.t.k === "ptr" ? BigInt(a.v) : a.t.k === "float" ? BigInt(Math.trunc(a.v) || 0) : a.v;
+      if ((conv === "f") !== (a.t.k === "float")) this.warn(`printf: %${conv} does not match a ${typeName(a.t)} argument.`, true);
+      if (conv === "f") s = Number(a.v).toFixed(prec ?? 6);
+      else if (conv === "d" || conv === "i") s = BigInt.asIntN(bits, iv).toString();
       else if (conv === "u") s = BigInt.asUintN(bits, iv).toString();
       else if (conv === "x" || conv === "X") { s = BigInt.asUintN(bits, iv).toString(16); if (conv === "X") s = s.toUpperCase(); }
       else if (conv === "o") s = BigInt.asUintN(bits, iv).toString(8);
@@ -855,13 +873,17 @@ class Interp {
   truthy(v) {
     if (v.uninit) throw new CRuntimeError("A condition depends on a variable that was never given a value (uninitialised).", "uninit");
     if (v.t.k === "int") return v.v !== 0n;
-    if (v.t.k === "ptr") return v.v !== 0;
+    if (v.t.k === "ptr" || v.t.k === "float") return v.v !== 0;
     throw new CRuntimeError(`a ${typeName(v.t)} cannot be used as a condition`, "type");
   }
 
   convert(v, t, ctx) {
     if (t.k === "void") return { t };
+    if (t.k === "float" && isNum(v.t)) return { t, v: real(Number(v.v), t), uninit: v.uninit };
     if (t.k === "int") {
+      // _Bool keeps only "zero or not"
+      if (t.alias === "bool" && (isNum(v.t) || v.t.k === "ptr")) return { t, v: this.truthy({ ...v, uninit: false }) ? 1n : 0n, uninit: v.uninit };
+      if (v.t.k === "float") return { t, v: wrap(Number.isFinite(v.v) ? BigInt(Math.trunc(v.v)) : 0n, t), uninit: v.uninit };
       if (v.t.k === "int") return { t, v: wrap(v.v, t), uninit: v.uninit };
       if (v.t.k === "ptr") return { t, v: wrap(BigInt(v.v), t) };
     }
@@ -965,6 +987,7 @@ class Interp {
         }
         const v = this.rv(e.e);
         if (e.op === "!") return intv(this.truthy(v) ? 0 : 1);
+        if (v.t.k === "float" && (e.op === "-" || e.op === "+")) return { t: v.t, v: e.op === "-" ? -v.v : v.v };
         if (v.t.k !== "int") throw new CRuntimeError(`unary ${e.op} needs a number, but ${exprStr(e.e)} is ${typeName(v.t)}`, "type");
         const t = promote(v.t);
         if (e.op === "-") return this.overflowCheck({ t, v: wrap(-v.v, t) }, -wrap(v.v, t), e);
@@ -979,6 +1002,7 @@ class Interp {
         let nv;
         if (l.t.k === "ptr") nv = { t: l.t, v: old.v + d * (l.t.to.k === "void" ? 1 : sizeOf(l.t.to)) };
         else if (l.t.k === "int") nv = { t: l.t, v: wrap(old.v + BigInt(d), l.t) };
+        else if (l.t.k === "float") nv = { t: l.t, v: real(old.v + d, l.t) };
         else throw new CRuntimeError(`${exprStr(e.e)} cannot be incremented`, "type");
         if (old.uninit) throw new CRuntimeError(`${exprStr(e.e)} is incremented before it was given a value.`, "uninit");
         this.mem.store(l.addr, l.t, nv, l.label);
@@ -1095,6 +1119,13 @@ class Interp {
       }
       throw new CRuntimeError(`operator ${op} cannot be used on a pointer (${exprStr(e)})`, "type");
     }
+    if ((a.t.k === "float" || b.t.k === "float") && isNum(a.t) && isNum(b.t)) {
+      const t = commonType(a.t, b.t), x = real(Number(a.v), t), y = real(Number(b.v), t);
+      if (CMP.has(op)) return intv({ "==": x === y, "!=": x !== y, "<": x < y, ">": x > y, "<=": x <= y, ">=": x >= y }[op] ? 1 : 0);
+      const r = { "+": x + y, "-": x - y, "*": x * y, "/": x / y }[op];
+      if (r === undefined) throw new CRuntimeError(`operator ${op} needs integers (${exprStr(e)})`, "type");
+      return { t, v: real(r, t) };
+    }
     if (a.t.k !== "int" || b.t.k !== "int") throw new CRuntimeError(`operator ${op} needs numbers (${exprStr(e)})`, "type");
     if (op === "<<" || op === ">>") {
       const t = promote(a.t);
@@ -1166,6 +1197,7 @@ class Interp {
     if (v.garbage) return "garbage";
     if (v.t.k === "ptr") return v.v === 0 ? "NULL" : hex(v.v);
     if (v.t.k === "int") return isCharLike(v.t) ? `${v.v} ${charLit(Number(BigInt.asUintN(8, v.v)))}` : String(v.v);
+    if (v.t.k === "float") return realText(v.v, v.t);
     return "?";
   }
 
@@ -1198,6 +1230,10 @@ class Interp {
       const v = m.rawInt(addr, t.size, t.signed);
       if (isCharLike(t)) return { kind: "char", init, raw: Number(BigInt.asUintN(8, v)), text: init ? charText(Number(BigInt.asUintN(8, v))) : "?", num: String(v) };
       return { kind: "int", init, raw: String(v), text: init ? String(v) : "?" };
+    }
+    if (t.k === "float") {
+      const text = init ? realText(m.rawReal(addr, t.size), t) : "?";
+      return { kind: "int", init, raw: text, text };
     }
     if (t.k === "struct") {
       return { kind: "struct", fields: t.fields.map((f) => ({ name: f.name, type: typeName(f.type), ...this.cellFor(addr + f.offset, f.type) })) };

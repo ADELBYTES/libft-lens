@@ -526,7 +526,7 @@ function sortJudge(nums, limit, alsoErr) {
     else if (limit && ops.length > limit) msgs.push(`Too many operations: ${ops.length}; the limit here is ${limit}.`);
     if (alsoErr) msgs.push(...alsoErr(r.err, ops.length));
     else if (r.err) msgs.push(`Nothing should go to the standard error without --bench; got ${quote(r.err)}.`);
-    return { ok: !msgs.length, msgs };
+    return { ok: !msgs.length, msgs, ops: ops.length };
   };
 }
 
